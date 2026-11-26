@@ -3645,11 +3645,6 @@ RValue VM_executeCode(VMContext* ctx, int32_t codeIndex, Instance* selfInstance,
     require(codeIndex >= 0 && ctx->dataWin->code.count > (uint32_t) codeIndex);
     CodeEntry* code = &ctx->dataWin->code.entries[codeIndex];
 
-    // Store some informations so that we can restore the CallFrame state after the newly created CallFrame is popped
-    // The instruction pointer before this CallFrame was created
-    uint32_t instructionPointerWhenTheCallFrameWasCreated = ctx->ip;
-    uint32_t stackTopWhenTheCallFrameWasCreated = ctx->stack.top;
-
     // Create a CallFrame for this script
     CallFrame callFrame = {0};
     callFrame.parent = ctx->currentCallFrame;
@@ -3689,6 +3684,11 @@ RValue VM_executeCode(VMContext* ctx, int32_t codeIndex, Instance* selfInstance,
         stackPush(ctx, RValue_makeUndefined());
     }
     callFrame.scriptArgsCount = argCount;
+    // Store some informations so that we can restore the CallFrame state after the newly created CallFrame is popped
+    // The instruction pointer before this CallFrame was created
+    uint32_t instructionPointerWhenTheCallFrameWasCreated = ctx->ip;
+    uint32_t stackTopWhenTheCallFrameWasCreated = ctx->stack.top;
+    int32_t savearefBalanceWhenTheCallFrameWasCreated = ctx->savearefBalance;
 
     ctx->savearefBalance = 0;
 
@@ -3722,6 +3722,7 @@ RValue VM_executeCode(VMContext* ctx, int32_t codeIndex, Instance* selfInstance,
 
     // Restore caller frame
     ctx->ip = instructionPointerWhenTheCallFrameWasCreated;
+    ctx->savearefBalance = savearefBalanceWhenTheCallFrameWasCreated;
 
     // Reset all values in the stack (see issue #137)
     // Keep in mind that recent GameMaker versions do seem to emit Pop/Popz when exiting loops (example: when using a repeat + return) but older versions DO need it
