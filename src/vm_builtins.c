@@ -3644,6 +3644,12 @@ static RValue builtin_random_set_seed(MAYBE_UNUSED VMContext* ctx, RValue* args,
     return RValue_makeUndefined();
 }
 
+static RValue builtin_random_get_seed(MAYBE_UNUSED VMContext* ctx, RValue* args, int32_t argCount) {
+    uint32_t seed = ctx->runner->random.state[0];
+
+    return RValue_makeReal(seed);
+}
+
 static RValue builtin_random(MAYBE_UNUSED VMContext* ctx, RValue* args, int32_t argCount) {
     REQUIRE_ARGC_AT_LEAST("random", 1, RValue_makeReal(0.0));
     GMLReal n = RValue_toReal(args[0]);
@@ -7509,6 +7515,15 @@ static RValue builtin_array_shuffle(VMContext* ctx, RValue* args, int32_t argCou
     }
     }
     return RValue_makeArray(outArr);
+}
+
+static RValue builtin_array_last(VMContext* ctx, RValue* args, int32_t argCount) {
+    REQUIRE_ARGC_AT_LEAST("array_last", 1, RValue_makeUndefined());
+    if (args[0].type != RVALUE_ARRAY || args[0].array == nullptr) return RValue_makeUndefined();
+    int32_t length = GMLArray_length1D(args[0].array);
+    RValue* slot = GMLArray_slot(args[0].array, length - 1);
+    if (slot == nullptr) return RValue_makeUndefined();
+    return RValue_makeIndependent(*slot);
 }
 
 // ===[ COLLISION FUNCTIONS]===
@@ -13925,10 +13940,6 @@ static RValue builtin_color_get_value(MAYBE_UNUSED VMContext* ctx, RValue* args,
     return RValue_makeReal(v);
 }
 
-// Display stubs
-STUB_RETURN_VALUE(display_get_width, 640.0)
-STUB_RETURN_VALUE(display_get_height, 480.0)
-
 static int32_t resolveGuiWidth(Runner* runner) {
     if (runner->guiWidth > 0) return runner->guiWidth;
     Room* room = runner->currentRoom;
@@ -13957,6 +13968,14 @@ static int32_t resolveGuiHeight(Runner* runner) {
     return 240;
 }
 
+static RValue builtin_display_get_width(VMContext* ctx, MAYBE_UNUSED RValue* args, MAYBE_UNUSED int32_t argCount) {
+    return RValue_makeReal(ctx->runner->applicationWidth);
+}
+
+static RValue builtin_display_get_height(VMContext* ctx, MAYBE_UNUSED RValue* args, MAYBE_UNUSED int32_t argCount) {
+    return RValue_makeReal(ctx->runner->applicationHeight);
+}
+
 static RValue builtin_display_get_gui_width(MAYBE_UNUSED VMContext* ctx, MAYBE_UNUSED RValue* args, MAYBE_UNUSED int32_t argCount) {
     Runner* runner = ctx->runner;
     return RValue_makeInt32(resolveGuiWidth(runner));
@@ -13965,6 +13984,20 @@ static RValue builtin_display_get_gui_width(MAYBE_UNUSED VMContext* ctx, MAYBE_U
 static RValue builtin_display_get_gui_height(MAYBE_UNUSED VMContext* ctx, MAYBE_UNUSED RValue* args, MAYBE_UNUSED int32_t argCount) {
     Runner* runner = ctx->runner;
     return RValue_makeInt32(resolveGuiHeight(runner));
+}
+
+static RValue builtin_display_mouse_get_x(VMContext* ctx, RValue* args, int32_t argCount) {
+    Runner* runner = (Runner*) ctx->runner;
+    GMLReal mouseRoomX, mouseRoomY;
+    Runner_getMouseRoomPosition(runner, &mouseRoomX, &mouseRoomY);
+    return RValue_makeReal(mouseRoomX);
+}
+
+static RValue builtin_display_mouse_get_y(VMContext* ctx, RValue* args, int32_t argCount) {
+    Runner* runner = (Runner*) ctx->runner;
+    GMLReal mouseRoomX, mouseRoomY;
+    Runner_getMouseRoomPosition(runner, &mouseRoomX, &mouseRoomY);
+    return RValue_makeReal(mouseRoomY);
 }
 
 static RValue builtinDeviceMouseX(VMContext* ctx, RValue* args, int32_t argCount) {
@@ -24809,6 +24842,7 @@ void VMBuiltins_registerAll(VMContext* ctx) {
     VM_registerBuiltin(ctx, "matrix_set", builtin_matrix_set);
     // Random
     VM_registerBuiltin(ctx, "random_set_seed", builtin_random_set_seed);
+    VM_registerBuiltin(ctx, "random_get_seed", builtin_random_get_seed);
     VM_registerBuiltin(ctx, "random", builtin_random);
     VM_registerBuiltin(ctx, "random_range", builtin_random_range);
     VM_registerBuiltin(ctx, "irandom", builtin_irandom);
@@ -25055,6 +25089,7 @@ void VMBuiltins_registerAll(VMContext* ctx) {
     VM_registerBuiltin(ctx, "array_sort", builtin_array_sort);
     VM_registerBuiltin(ctx, "array_equals", builtin_array_equals);
     VM_registerBuiltin(ctx, "array_shuffle", builtin_array_shuffle);
+    VM_registerBuiltin(ctx, "array_last", builtin_array_last);
 
     // Steam stubs
     VM_registerBuiltin(ctx, "steam_initialised", builtin_steam_initialised);
@@ -25523,6 +25558,8 @@ void VMBuiltins_registerAll(VMContext* ctx) {
     VM_registerBuiltin(ctx, "display_set_gui_size", builtin_display_set_gui_size);
     VM_registerBuiltin(ctx, "display_set_gui_maximise", builtin_display_set_gui_maximise);
     VM_registerBuiltin(ctx, "display_set_gui_maximize", builtin_display_set_gui_maximise);
+    VM_registerBuiltin(ctx, "display_mouse_get_x", builtin_display_mouse_get_x);
+    VM_registerBuiltin(ctx, "display_mouse_get_y", builtin_display_mouse_get_y);
 
     // Devices
     VM_registerBuiltin(ctx, "device_mouse_check_button", builtinDeviceMouseCheckButton);
