@@ -3644,7 +3644,7 @@ static RValue builtin_random_set_seed(MAYBE_UNUSED VMContext* ctx, RValue* args,
     return RValue_makeUndefined();
 }
 
-static RValue builtin_random_get_seed(MAYBE_UNUSED VMContext* ctx, RValue* args, int32_t argCount) {
+static RValue builtin_random_get_seed(VMContext* ctx, RValue* args, int32_t argCount) {
     uint32_t seed = ctx->runner->random.state[0];
 
     return RValue_makeReal(seed);
@@ -20239,7 +20239,7 @@ static RValue builtin_gpu_set_alphatestref(VMContext* ctx, RValue* args, int32_t
     return RValue_makeUndefined();
 }
 
-static RValue builtin_gpu_set_fog(VMContext* ctx, RValue* args, int32_t argCount) {
+static RValue builtin_d3d_set_fog(VMContext* ctx, RValue* args, int32_t argCount) {
     bool enable;
     int32_t color;
     float start, end;
@@ -23784,6 +23784,37 @@ static RValue builtin_draw_clear_depth(VMContext* ctx, RValue* args, int32_t arg
     return RValue_makeUndefined();
 }
 
+static RValue builtin_gpu_get_fog(VMContext* ctx, RValue* args, int32_t argCount) {
+    Renderer* renderer = ctx->runner->renderer;
+    if (!renderer || !renderer->vtable->gpuGetFog)
+        return RValue_makeUndefined();
+
+    bool enable;
+    uint32_t color;
+    float start;
+    float end;
+    renderer->vtable->gpuGetFog(renderer, &enable, &color, &start, &end);
+
+    RValue array = RValue_makeArray(GMLArray_create(ctx->dataWin, 4));
+    GMLArray_setOnArrayRef(&array, 0, RValue_makeBool(enable));
+    GMLArray_setOnArrayRef(&array, 1, RValue_makeInt32(color));
+    GMLArray_setOnArrayRef(&array, 2, RValue_makeReal(start));
+    GMLArray_setOnArrayRef(&array, 3, RValue_makeReal(end));
+
+    return array;
+}
+
+static RValue builtin_gpu_set_fog(VMContext* ctx, RValue* args, int32_t argCount) {
+    REQUIRE_ARGC("gpu_set_fog", 4, RValue_makeUndefined());
+    Renderer* renderer = ctx->runner->renderer;
+    if (!renderer || !renderer->vtable->gpuSetFog)
+        return RValue_makeUndefined();
+
+    renderer->vtable->gpuSetFog(renderer, RValue_toBool(args[0]), RValue_toColour(args[1]), RValue_toReal(args[2]), RValue_toReal(args[3]));
+
+    return RValue_makeUndefined();
+}
+
 static RValue d3dProjection(VMContext* ctx, RValue* args, int32_t argCount, bool extended) {
     Renderer* renderer = ctx->runner->renderer;
     if (!renderer || !renderer->vtable->applyProjection || argCount < (extended ? 13 : 9)) return RValue_makeUndefined();
@@ -25481,6 +25512,8 @@ void VMBuiltins_registerAll(VMContext* ctx) {
     VM_registerBuiltin(ctx, "draw_get_halign", builtin_draw_get_halign);
     VM_registerBuiltin(ctx, "draw_get_valign", builtin_draw_get_valign);
 
+    // GPU
+    VM_registerBuiltin(ctx, "gpu_get_fog", builtin_gpu_get_fog);
 
     // Motion
     VM_registerBuiltin(ctx, "motion_add", builtin_motion_add);
@@ -26052,7 +26085,7 @@ void VMBuiltins_registerAll(VMContext* ctx) {
     if (!isGMS2) {
         VM_registerBuiltin(ctx,"draw_set_blend_mode", builtin_gpu_set_blendmode);
         VM_registerBuiltin(ctx,"draw_set_blend_mode_ext", builtin_gpu_set_blendmode_ext);
-        VM_registerBuiltin(ctx,"d3d_set_fog", builtin_gpu_set_fog);
+        VM_registerBuiltin(ctx,"d3d_set_fog", builtin_d3d_set_fog);
         VM_registerBuiltin(ctx, "draw_enable_alphablend", builtin_gpu_set_blendenable);
         VM_registerBuiltin(ctx, "draw_set_alpha_test", builtin_gpu_set_alphatestenable);
         VM_registerBuiltin(ctx, "draw_set_alpha_test_ref_value", builtin_gpu_set_alphatestref);

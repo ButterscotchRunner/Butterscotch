@@ -184,6 +184,7 @@ typedef struct {
     bool (*gpuGetBlendEnable)(Renderer* renderer);
     // Optional: when enabled, replaces output RGB with the fog color (preserving alpha)
     void (*gpuSetFog)(Renderer* renderer, bool enable, uint32_t color, float start, float end);
+    void (*gpuGetFog)(Renderer* renderer, bool* enable, uint32_t* color, float* start, float* end);
     // Optional: platform-specific tile rendering (nullptr = use default drawSpritePart path)
     void (*drawTile)(Renderer* renderer, RoomTile* tile, float offsetX, float offsetY);
     void (*drawSpriteTiled)(Renderer* renderer, int32_t tpagIndex, float originX, float originY, float x, float y, float xscale, float yscale, bool tileX, bool tileY, float roomW, float roomH, uint32_t color, float alpha);

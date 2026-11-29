@@ -3216,6 +3216,16 @@ static void glGpuSetFog(Renderer* renderer, bool enable, uint32_t color, float s
     glShaderSettingsRefresh(renderer);
 }
 
+static void glGpuGetFog(Renderer* renderer, bool* enable, uint32_t* color, float* start, float* end) {
+    GLRenderer* gl = (GLRenderer*) renderer;
+    GLModernRenderer* modernGl = (GLModernRenderer*) renderer;
+
+    *enable = modernGl->fogEnable;
+    *color = modernGl->fogColor;
+    *start = modernGl->fogStart;
+    *end = modernGl->fogEnd;
+}
+
 static int32_t glShaderGetUniform(Renderer* renderer, int32_t shaderIndex, char* uniform) {
     GLModernRenderer* modernGl = (GLModernRenderer*) renderer;
 
@@ -3555,6 +3565,7 @@ Renderer* GLRenderer_create(void) {
     glVtable.gpuSetColorWriteEnable = glGpuSetColorWriteEnable;
     glVtable.gpuGetColorWriteEnable = glGpuGetColorWriteEnable;
     glVtable.gpuSetFog = glGpuSetFog;
+    glVtable.gpuGetFog = glGpuGetFog;
     glVtable.gpuGetBlendEnable = glGpuGetBlendEnable;
     glVtable.drawTile = nullptr;
     glVtable.drawSpriteTiled = glDrawSpriteTiled;
