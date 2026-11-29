@@ -3217,7 +3217,6 @@ static void glGpuSetFog(Renderer* renderer, bool enable, uint32_t color, float s
 }
 
 static void glGpuGetFog(Renderer* renderer, bool* enable, uint32_t* color, float* start, float* end) {
-    GLRenderer* gl = (GLRenderer*) renderer;
     GLModernRenderer* modernGl = (GLModernRenderer*) renderer;
 
     *enable = modernGl->fogEnable;
