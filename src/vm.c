@@ -452,11 +452,9 @@ static uint32_t resolveLocalSlot(VMContext* ctx, int32_t varID) {
     // Grow this frame's localVars window to cover `slot` whether the entry is pre-existing or freshly allocated.
     // Pre-existing entries can still be past ctx->currentCallFrame->localVarsCount if a nested call to the same code extended the slot map while the outer frame was suspended (the outer frame's localVarCount is captured at call entry and doesn't follow later growth).
     if (slot >= ctx->currentCallFrame->localVarsCount) {
-        RValue* resizedLocalVars = (RValue *)safeCalloc(slot + 1, sizeof(RValue));
-        memcpy(resizedLocalVars, ctx->currentCallFrame->localVars, sizeof(RValue) * ctx->currentCallFrame->localVarsCount);
-        free(ctx->currentCallFrame->localVars);
-        ctx->currentCallFrame->localVars = resizedLocalVars;
-        ctx->currentCallFrame->localVarsCount = slot + 1;
+        assert(ctx->localsTop < VM_LOCALS_STACK_SIZE);
+        ctx->currentCallFrame->localVarsCount += 1;
+        ctx->localsTop += 1;
     }
     return slot;
 }
@@ -3576,6 +3574,9 @@ VMContext* VM_create(DataWin* dataWin) {
         ctx->codeLocalsSlotMaps = (IntIntHashMap *)safeCalloc(dataWin->code.count, sizeof(*ctx->codeLocalsSlotMaps));
     }
 
+    // Allocate space for locals
+    ctx->localsStack = (RValue*)safeCalloc(VM_LOCALS_STACK_SIZE, sizeof(RValue));
+
     // Register built-in functions
     VMBuiltins_registerAll(ctx);
 
@@ -3656,6 +3657,8 @@ RValue VM_executeCode(VMContext* ctx, int32_t codeIndex, Instance* selfInstance,
     callFrame.eventObjectIndex = eventObjectIndex;
     callFrame.eventType = eventType;
     callFrame.eventSubtype = eventSubtype;
+
+    // Allocate locals from the locals stack
     uint32_t localsCount = code->localsCount;
     if (IS_WAD17_OR_HIGHER(ctx) || IS_WAD14_OR_BELOW(ctx)) {
         callFrame.currentCodeLocalsSlotMap = &ctx->codeLocalsSlotMaps[codeIndex];
@@ -3663,10 +3666,14 @@ RValue VM_executeCode(VMContext* ctx, int32_t codeIndex, Instance* selfInstance,
         // It is NOT the "right" localsCount because it may increase during runtime, but for now, this shall do
         localsCount = IntIntHashMap_count(callFrame.currentCodeLocalsSlotMap);
     }
-
-    RValue* localVars = (RValue *)safeCalloc(localsCount, sizeof(RValue));
+    assert(ctx->localsTop + localsCount <= VM_LOCALS_STACK_SIZE);
+    RValue* localVars = &ctx->localsStack[ctx->localsTop];
     callFrame.localVars = localVars;
     callFrame.localVarsCount = localsCount;
+    ctx->localsTop += localsCount;
+    for (uint32_t localIdx = 0; localIdx < localsCount; localIdx++) {
+        localVars[localIdx] = RValue_makeUndefined();
+    }
 
     // Store arguments in scriptArgs (mirrors GMS 1.4's global argument stack).
     // Callee takes an INDEPENDENT reference for strings (strdup) and arrays (incRef) so
@@ -3715,8 +3722,7 @@ RValue VM_executeCode(VMContext* ctx, int32_t codeIndex, Instance* selfInstance,
     repeat(callFrame.localVarsCount, i) {
         RValue_free(&callFrame.localVars[i]);
     }
-
-    free(callFrame.localVars);
+    ctx->localsTop -= callFrame.localVarsCount;
 
     ctx->currentCallFrame = callFrame.parent;
 
@@ -4384,6 +4390,9 @@ void VM_free(VMContext* ctx) {
 
     // Free the global scope instance
     Instance_free(ctx->globalScopeInstance);
+
+    // Free local variable stack
+    free(ctx->localsStack);
 
 #ifndef PLATFORM_PS2
     free(ctx);
