@@ -172,17 +172,43 @@ static void glClearDepthBuffer(Renderer* renderer, float depth) {
 }
 
 #if LEGACY_DESKTOP_D3D
-static void glGpuSetFog(MAYBE_UNUSED Renderer* renderer, bool enable, uint32_t colour, float start, float end) {
-    float rgba[4] = {BGR_R(colour)/255.0f, BGR_G(colour)/255.0f, BGR_B(colour)/255.0f, 1};
-    glFogfv(GL_FOG_COLOR, rgba);
-    glFogi(GL_FOG_MODE, GL_LINEAR);
+static void glGpuSetFog(Renderer* renderer, bool enable, uint32_t colour, float start, float end) {
+    GLLegacyRenderer* legacyGl = (GLLegacyRenderer*)renderer;
+
+    if (legacyGl->fogEnable == enable && legacyGl->fogColor == colour && legacyGl->fogStart == start && legacyGl->fogEnd == end) return;
+
+    if (legacyGl->fogEnable != enable) {
+        enable ? glEnable(GL_FOG) : glDisable(GL_FOG);
+        legacyGl->fogEnable = enable;
+    }
+    
+    if (legacyGl->fogColor != colour) {
+        float rgba[4] = {BGR_R(colour)/255.0f, BGR_G(colour)/255.0f, BGR_B(colour)/255.0f, 1.0f};
+        glFogfv(GL_FOG_COLOR, rgba);
+        legacyGl->fogColor = colour;
+    }
+
     // HTML5's zero inverse range means fully fogged at every depth. Avoid
     // fixed-function GL's undefined interpolation when start and end coincide.
-    if (start == end) { start = -1; end = 0; }
-    glFogf(GL_FOG_START, start);
-    glFogf(GL_FOG_END, end);
-    glHint(GL_FOG_HINT, GL_NICEST);
-    if (enable) glEnable(GL_FOG); else glDisable(GL_FOG);
+    if (start == end) { start = -1.0f; end = 0.0f; }
+
+    if (legacyGl->fogStart != start) {
+        glFogf(GL_FOG_START, start);
+        legacyGl->fogStart = start;
+    }
+
+    if (legacyGl->fogEnd != end) {
+        glFogf(GL_FOG_END, end);
+        legacyGl->fogEnd = end;
+    }
+}
+
+static void glGpuGetFog(Renderer* renderer, bool* enable, uint32_t* color, float* start, float* end) {
+    GLLegacyRenderer* legacyGl = (GLLegacyRenderer*) renderer;
+    *enable = legacyGl->fogEnable;
+    *color = legacyGl->fogColor;
+    *start = legacyGl->fogStart;
+    *end = legacyGl->fogEnd;
 }
 #endif
 
@@ -231,6 +257,10 @@ static void glInit(Renderer* renderer, DataWin* dataWin) {
     legacyGl->primitiveCapacity = 0;
 
     glBindTexture(GL_TEXTURE_2D, 0);
+
+    // fog params don't change in setFog so we just do them here
+    glFogi(GL_FOG_MODE, GL_LINEAR);
+    glHint(GL_FOG_HINT, GL_NICEST);
 
     logInfo("GL: Renderer initialized (%u texture pages)\n", gl->textureCount);
 }
@@ -2432,6 +2462,7 @@ Renderer* GLLegacyRenderer_create(void) {
     glVtable.gpuGetBlendEnable = glGpuGetBlendEnable;
 #if LEGACY_DESKTOP_D3D
     glVtable.gpuSetFog = glGpuSetFog;
+    glVtable.gpuGetFog = glGpuGetFog;
     glVtable.setMatrix = glSetMatrix;
     glVtable.setDepthState = glSetDepthState;
     glVtable.clearDepth = glClearDepthBuffer;
