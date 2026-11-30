@@ -1113,7 +1113,7 @@ RValue VMBuiltins_getVariable(VMContext* ctx, Instance* inst, int16_t builtinVar
                 val.ownsReference = false;
                 return val;
             }
-            return RValue_makeUndefined();
+            return IS_WAD14_OR_BELOW(ctx) ? RValue_makeReal(0.0) : RValue_makeUndefined();
         }
         case BUILTIN_VAR_ARGUMENT0:
         case BUILTIN_VAR_ARGUMENT1:
@@ -1137,7 +1137,7 @@ RValue VMBuiltins_getVariable(VMContext* ctx, Instance* inst, int16_t builtinVar
                 val.ownsReference = false;
                 return val;
             }
-            return RValue_makeUndefined();
+            return IS_WAD14_OR_BELOW(ctx) ? RValue_makeReal(0.0) : RValue_makeUndefined();
         }
 
         // Keyboard
