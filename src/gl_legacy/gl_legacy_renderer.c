@@ -259,9 +259,10 @@ static void glInit(Renderer* renderer, DataWin* dataWin) {
     glBindTexture(GL_TEXTURE_2D, 0);
 
     // fog params don't change in setFog so we just do them here
+#if LEGACY_DESKTOP_D3D
     glFogi(GL_FOG_MODE, GL_LINEAR);
     glHint(GL_FOG_HINT, GL_NICEST);
-
+#endif
     logInfo("GL: Renderer initialized (%u texture pages)\n", gl->textureCount);
 }
 
