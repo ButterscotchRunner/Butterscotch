@@ -100,6 +100,7 @@ typedef struct {
 // ===[ VMStack - Upward-growing array of RValue slots ]===
 #define VM_STACK_SIZE 1024
 #define VM_EXCEPTION_HANDLER_FRAME_STACK_SIZE 16
+#define VM_LOCALS_STACK_SIZE 1024
 
 typedef struct {
     int32_t top;
@@ -179,6 +180,10 @@ struct VMContext {
     CodeLocalsMapEntry* codeLocalsMap;
     // BC13/BC14/BC17+: A map of CODE indexes -> localVars slot lookup map
     IntIntHashMap* codeLocalsSlotMaps;
+    // A stack where local variables are allocated
+    RValue* localsStack;
+    // The current top of the locals stack
+    uint32_t localsTop;
     // varName -> varID hash map for self/instance-scoped variables (stb_ds).
     struct { char* key; int32_t value; }* varNameMap;
     int32_t nextDynamicVarID;
