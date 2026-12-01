@@ -2773,6 +2773,7 @@ static RValue executeBytecodeInstructions(VMContext* ctx, CodeEntry* code) {
     uint32_t ip = code->offset;
 
     RValue* restrict slots = ctx->stack.slots;
+    Runner* restrict runner = ctx->runner;
 
     // Some opcodes have their handler or parts of their handler inlined
     // Those are opcodes that during real gameplay (using "--profile-opcodes") shown that, with inlining and keeping only the frequently called handle parts, we could squeeze MORE performance from the interpreter!
@@ -2815,7 +2816,7 @@ static RValue executeBytecodeInstructions(VMContext* ctx, CodeEntry* code) {
 
             if (isException) {
                 // On a exception, GameMaker pops the struct and stores it in the variable of the "catch (_nameOfTheExceptionHere) {"
-                Instance* gmlStruct = Runner_createStruct(ctx->runner);
+                Instance* gmlStruct = Runner_createStruct(runner);
                 // TODO: longMessage/script/stacktrace
                 VM_structSet(ctx, gmlStruct, "message", RValue_makeOwnedString(safeStrdup(ctx->exception->message)), -1);
                 stackPush(ctx, RValue_makeStructAndIncRef(gmlStruct));
@@ -2880,7 +2881,7 @@ static RValue executeBytecodeInstructions(VMContext* ctx, CodeEntry* code) {
 #endif
 
 #ifdef ENABLE_VM_TRACING
-        if (shlen(ctx->opcodesToBeTraced) > 0 && ctx->runner->frameCount >= ctx->traceBytecodeAfterFrame) {
+        if (shlen(ctx->opcodesToBeTraced) > 0 && runner->frameCount >= ctx->traceBytecodeAfterFrame) {
             if (shgeti(ctx->opcodesToBeTraced, "*") != -1 || shgeti(ctx->opcodesToBeTraced, VM_getCurrentCallFrameCodeName(ctx)) != -1) {
                 char opcodeStr[32], operandStr[256] = "", commentStr[128] = "";
                 formatInstruction(ctx, ctx->bytecodeBase, instrAddr, opword, extraData, opcodeStr, sizeof(opcodeStr), operandStr, sizeof(operandStr), commentStr, sizeof(commentStr));
@@ -3219,7 +3220,7 @@ static RValue executeBytecodeInstructions(VMContext* ctx, CodeEntry* code) {
                     GMLReal a = aType == RVALUE_INT32 ? (GMLReal)slotA->int32 : slotA->real;
                     GMLReal b = bType == RVALUE_INT32 ? (GMLReal)slotB->int32 : slotB->real;
                     GMLReal diff = a - b;
-                    GMLReal epsilon = (ctx->runner != NULL) ? ctx->runner->mathEpsilon : GML_MATH_EPSILON;
+                    GMLReal epsilon = runner->mathEpsilon;
                     int cmp = (GMLReal_fabs(diff) <= epsilon) ? 0 : (diff < 0) ? -1 : 1;
                     bool result;
                     switch (OpWord_comparisonFunction(opword)) {
