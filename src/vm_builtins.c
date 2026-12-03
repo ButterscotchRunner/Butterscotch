@@ -16297,7 +16297,6 @@ static RValue builtin_layer_depth(VMContext* ctx, RValue* args, MAYBE_UNUSED int
     RuntimeLayer* runtimeLayer = Runner_findRuntimeLayerById(runner, id);
     if (runtimeLayer != nullptr && runtimeLayer->depth != depth) {
         runtimeLayer->depth = depth;
-        runtimeLayer->drawOrder = ++runner->nextLayerDrawOrder;
         runner->drawableListSortDirty = true;
     }
 
