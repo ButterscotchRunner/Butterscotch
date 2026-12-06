@@ -134,6 +134,13 @@ typedef struct {
 } VertexBuffer;
 
 typedef struct {
+    uint16_t character;
+    float x;
+    float y;
+    uint32_t color;
+} RendererGlyph;
+
+typedef struct {
     void (*init)(Renderer* renderer, DataWin* dataWin);
     void (*destroy)(Renderer* renderer);
     void (*beginFrame)(Renderer* renderer, int32_t gameW, int32_t gameH, int32_t windowW, int32_t windowH);
@@ -159,6 +166,8 @@ typedef struct {
     void (*drawTriangle)(Renderer *renderer, float x1, float y1, float x2, float y2, float x3, float y3, uint32_t color1, uint32_t color2, uint32_t color3, float alpha, bool outline);
     void (*drawLineColor)(Renderer* renderer, float x1, float y1, float x2, float y2, float width, uint32_t color1, uint32_t color2, float alpha);
     void (*drawText)(Renderer* renderer, const char* text, float x, float y, float xscale, float yscale, float angleDeg, float lineSeparation);
+    void (*drawGlyph)(Renderer* renderer, uint16_t character, float x, float y, float xscale, float yscale);
+    void (*drawGlyphRun)(Renderer* renderer, const RendererGlyph* glyphs, int32_t count, float xscale, float yscale);
     void (*drawTextColor)(Renderer* renderer, const char* text, float x, float y, float xscale, float yscale, float angleDeg, int32_t c1, int32_t c2, int32_t c3, int32_t c4, float alpha, float lineSeparation);
     void (*drawTextUI)(Renderer* renderer, const char* text, float x, float y, float xscale, float yscale, float angleDeg, int32_t c1, int32_t c2, int32_t c3, int32_t c4, float alpha, float lineSeparation);
     void (*primitiveBegin)(Renderer* renderer, int32_t primitiveType);
