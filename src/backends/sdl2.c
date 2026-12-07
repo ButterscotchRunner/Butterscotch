@@ -42,18 +42,24 @@ static SDL_Window *tryOpenWindow(int reqW, int reqH, const char* title, Uint32 f
         );
     }
     if (gfx == LEGACY_GL || (gfx == MODERN_GL && FORCE_SET_GL_ATTRIBUTES)) {
+        if (gfx == MODERN_GL) {
 #ifdef GL_ATTRIBUTE_MAJOR_VERSION
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, GL_ATTRIBUTE_MAJOR_VERSION);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, GL_ATTRIBUTE_MAJOR_VERSION);
 #endif
 #ifdef GL_ATTRIBUTE_MINOR_VERSION
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, GL_ATTRIBUTE_MINOR_VERSION);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, GL_ATTRIBUTE_MINOR_VERSION);
 #endif
 #ifdef GL_ATTRIBUTE_PROFILE_MASK
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, GL_ATTRIBUTE_PROFILE_MASK);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, GL_ATTRIBUTE_PROFILE_MASK);
 #endif
 #ifdef GL_ATTRIBUTE_FLAGS
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, GL_ATTRIBUTE_FLAGS);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, GL_ATTRIBUTE_FLAGS);
 #endif
+        } else {
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 1);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, 0);
+        }
 
         SDL_Window *newWindow = SDL_CreateWindow(
             title,
