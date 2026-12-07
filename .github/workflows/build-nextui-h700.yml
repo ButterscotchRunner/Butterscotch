@@ -23,6 +23,34 @@ jobs:
       - name: Install package tools
         run: sudo apt-get update && sudo apt-get install -y curl unzip zip
 
+      - name: Checkout FFmpeg source
+        run: |
+          rm -rf vendor/ffmpeg vendor/ffmpeg-h700-prefix
+          git clone --depth 1 --branch n9.0.2 https://github.com/FFmpeg/FFmpeg.git vendor/ffmpeg
+
+      - name: Build H700 FFmpeg
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/src" \
+            ghcr.io/loveretro/h700-toolchain:latest \
+            sh -lc '
+              set -e
+              cd /src/vendor/ffmpeg
+              make distclean >/dev/null 2>&1 || true
+              rm -rf /src/vendor/ffmpeg-h700-prefix
+              ./configure \
+                --prefix=/src/vendor/ffmpeg-h700-prefix \
+                --enable-shared --disable-static --disable-doc --disable-programs \
+                --disable-x86asm --disable-autodetect --arch=aarch64 \
+                --cpu=cortex-a53 --target-os=linux --enable-cross-compile \
+                --cross-prefix=aarch64-nextui-linux-gnu- --enable-pic \
+                --enable-pthreads --enable-neon --disable-debug --disable-sdl2 \
+                --disable-avfilter --disable-devices --disable-network \
+                --enable-swscale --enable-swresample
+              make -j$(nproc)
+              make install
+            '
+
       - name: Build native GLES 2 executable
         run: |
           docker run --rm \
@@ -32,20 +60,21 @@ jobs:
               set -e
               cd /src
               rm -rf build-nextui-h700-gles2
-              export PKG_CONFIG_PATH="/opt/nextui/lib/pkgconfig:/opt/aarch64-nextui-linux-gnu/aarch64-nextui-linux-gnu/libc/usr/lib/pkgconfig:/opt/aarch64-nextui-linux-gnu/aarch64-nextui-linux-gnu/libc/usr/share/pkgconfig"
-              export PKG_CONFIG_LIBDIR="/opt/nextui/lib/pkgconfig:/opt/aarch64-nextui-linux-gnu/aarch64-nextui-linux-gnu/libc/usr/lib/pkgconfig"
-              export PKG_CONFIG_SYSROOT_DIR="/opt/aarch64-nextui-linux-gnu/aarch64-nextui-linux-gnu/libc"
+              export FFMPEG_PREFIX=/src/vendor/ffmpeg-h700-prefix
+              export PKG_CONFIG_PATH="$FFMPEG_PREFIX/lib/pkgconfig:/opt/nextui/lib/pkgconfig:/opt/aarch64-nextui-linux-gnu/aarch64-nextui-linux-gnu/libc/usr/lib/pkgconfig"
+              export PKG_CONFIG_LIBDIR="$FFMPEG_PREFIX/lib/pkgconfig:/opt/nextui/lib/pkgconfig:/opt/aarch64-nextui-linux-gnu/aarch64-nextui-linux-gnu/libc/usr/lib/pkgconfig"
+              unset PKG_CONFIG_SYSROOT_DIR
               cmake -S /src -B /src/build-nextui-h700-gles2 -G Ninja \
                 -DCMAKE_TOOLCHAIN_FILE=/opt/aarch64-nextui-linux-gnu/Toolchain.cmake \
                 -DCMAKE_BUILD_TYPE=Release \
                 -DBACKEND=sdl2 \
                 -DNEXTUI_H700=ON \
-                -DVIDEO_BACKEND=none \
+                -DVIDEO_BACKEND=ffmpeg \
                 -DENABLE_MODERN_GL=ON \
                 -DENABLE_LEGACY_GL=ON \
                 -DENABLE_FMOD=ON \
                 -DENABLE_PHYSICS=ON \
-                -DCMAKE_PREFIX_PATH=/opt/nextui \
+                -DCMAKE_PREFIX_PATH="$FFMPEG_PREFIX;/opt/nextui" \
                 -DCMAKE_C_FLAGS="-mcpu=cortex-a53"
               cmake --build /src/build-nextui-h700-gles2 -j$(nproc)
             '
@@ -58,7 +87,7 @@ jobs:
             ghcr.io/loveretro/h700-toolchain:latest \
             sh -lc '
               aarch64-nextui-linux-gnu-readelf -d /src/build-nextui-h700-gles2/butterscotch |
-                grep "libSDL2-2.0.so.0"
+                grep -E "lib(SDL2-2.0|avformat|avcodec|avutil|swscale|swresample)"
             '
 
       - name: Build NextUI package

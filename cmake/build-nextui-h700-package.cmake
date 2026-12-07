@@ -14,6 +14,7 @@ set(NEXTUI_ARCHIVE "${WORK_DIR}/NextUI-all.zip")
 set(MINUI_ARCHIVE "${WORK_DIR}/MinUI.zip")
 set(SDL_LIB_DIR "${WORK_DIR}/sdl2")
 set(PACKAGE_DIR "${WORK_DIR}/Butterscotch")
+set(FFMPEG_LIB_DIR "${SOURCE_DIR}/vendor/ffmpeg-h700-prefix/lib")
 set(OUTPUT "${OUTPUT}")
 
 file(REMOVE_RECURSE "${WORK_DIR}")
@@ -65,6 +66,26 @@ set(PAK_DIR "${PACKAGE_DIR}/Emus/h700/GMS.pak")
 file(COPY "${BINARY}" DESTINATION "${PAK_DIR}")
 file(MAKE_DIRECTORY "${PAK_DIR}/lib")
 file(COPY "${SDL_LIB_DIR}/" DESTINATION "${PAK_DIR}/lib")
+if(EXISTS "${FFMPEG_LIB_DIR}")
+    foreach(FFMPEG_LIBRARY IN ITEMS
+        "libavformat.so.63.1.102|libavformat.so.63"
+        "libavcodec.so.63.1.102|libavcodec.so.63"
+        "libavutil.so.61.1.102|libavutil.so.61"
+        "libswscale.so.10.1.102|libswscale.so.10"
+        "libswresample.so.7.1.102|libswresample.so.7"
+    )
+        string(REPLACE "|" ";" FFMPEG_PAIR "${FFMPEG_LIBRARY}")
+        list(GET FFMPEG_PAIR 0 FFMPEG_VERSIONED)
+        list(GET FFMPEG_PAIR 1 FFMPEG_SONAME)
+        set(FFMPEG_VERSIONED_PATH "${FFMPEG_LIB_DIR}/${FFMPEG_VERSIONED}")
+        if(EXISTS "${FFMPEG_VERSIONED_PATH}")
+            configure_file("${FFMPEG_VERSIONED_PATH}" "${PAK_DIR}/lib/${FFMPEG_VERSIONED}" COPYONLY)
+            configure_file("${FFMPEG_VERSIONED_PATH}" "${PAK_DIR}/lib/${FFMPEG_SONAME}" COPYONLY)
+        else()
+            message(FATAL_ERROR "Missing bundled FFmpeg library: ${FFMPEG_VERSIONED_PATH}")
+        endif()
+    endforeach()
+endif()
 
 if(EXISTS "${SOURCE_DIR}/vendor/gamecontrollerdb.txt")
     file(COPY "${SOURCE_DIR}/vendor/gamecontrollerdb.txt" DESTINATION "${PAK_DIR}")
