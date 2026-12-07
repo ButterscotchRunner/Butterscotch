@@ -148,6 +148,7 @@ if(NEXTUI_H700)
         GL_ATTRIBUTE_MAJOR_VERSION=2
         GL_ATTRIBUTE_MINOR_VERSION=0
         GL_ATTRIBUTE_PROFILE_MASK=SDL_GL_CONTEXT_PROFILE_ES
+        GL_ATTRIBUTE_FLAGS=0
     )
 endif()
 # Noop renderer is exclusive to the noop desktop backend (no window, no GL).
