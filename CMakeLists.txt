@@ -1064,7 +1064,7 @@ if(NEXTUI_H700)
             "-DOUTPUT=${NEXTUI_H700_PACKAGE}"
             "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
             "-DCMAKE_BINARY_DIR=${CMAKE_BINARY_DIR}"
-            -P "${CMAKE_SOURCE_DIR}/cmake/build-nextui-h700-package.cmake"
+            -P "${CMAKE_SOURCE_DIR}/cmake/nextui-h700.cmake"
         DEPENDS butterscotch
         COMMENT "Building NextUI H700 package"
         VERBATIM

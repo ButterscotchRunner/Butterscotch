@@ -7,9 +7,6 @@ on:
     branches: [main]
 
 jobs:
-  NextUIH700:
-    uses: ./.github/workflows/build-nextui-h700.yml
-
   Unix:
     uses: ./.github/workflows/build-desktop.yml
     with:
@@ -35,3 +32,6 @@ jobs:
 
   Compilers:
     uses: ./.github/workflows/build-old-compilers.yml
+
+  Emulation Handhelds:
+    uses: ./.github/workflows/build-emulation-handhelds.yml

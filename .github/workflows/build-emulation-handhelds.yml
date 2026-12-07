@@ -1,4 +1,4 @@
-name: NextUI H700
+name: Emulation Handhelds
 
 on:
   workflow_call:
