@@ -32,6 +32,3 @@ jobs:
 
   Compilers:
     uses: ./.github/workflows/build-old-compilers.yml
-
-  Emulation Handhelds:
-    uses: ./.github/workflows/build-emulation-handhelds.yml
