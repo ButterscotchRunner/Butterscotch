@@ -18,6 +18,19 @@ static SDL_Surface* scr;
 static SDL_Window *window;
 static SDL_GameController* openControllers[MAX_GAMEPADS];
 
+#ifndef FORCE_SET_GL_ATTRIBUTES
+#define FORCE_SET_GL_ATTRIBUTES 0
+#endif
+#ifndef GL_ATTRIBUTE_MAJOR_VERSION
+#define GL_ATTRIBUTE_MAJOR_VERSION 1
+#endif
+#ifndef GL_ATTRIBUTE_MINOR_VERSION
+#define GL_ATTRIBUTE_MINOR_VERSION 1
+#endif
+#ifndef GL_ATTRIBUTE_PROFILE_MASK
+#define GL_ATTRIBUTE_PROFILE_MASK 0
+#endif
+
 static SDL_Window *tryOpenWindow(int reqW, int reqH, const char* title, Uint32 flags) {
     if (gfx == SOFTWARE) {
         return SDL_CreateWindow(
@@ -28,17 +41,13 @@ static SDL_Window *tryOpenWindow(int reqW, int reqH, const char* title, Uint32 f
             flags
         );
     }
-    if (gfx == LEGACY_GL
-#ifdef BUTTERSCOTCH_NEXTUI_H700
-        || gfx == MODERN_GL
-#endif
-    ) {
+    if (gfx == LEGACY_GL || (gfx == MODERN_GL && FORCE_SET_GL_ATTRIBUTES)) {
         if (gfx == MODERN_GL) {
-            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
-            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, GL_ATTRIBUTE_MAJOR_VERSION);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, GL_ATTRIBUTE_MINOR_VERSION);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, GL_ATTRIBUTE_PROFILE_MASK);
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
-        } else if (gfx == LEGACY_GL) {
+        } else {
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 1);
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, 0);

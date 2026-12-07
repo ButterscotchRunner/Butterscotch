@@ -142,7 +142,13 @@ option(ENABLE_PHYSICS "Enable Box2D physics support" ON)
 option(ENABLE_FMOD "Enable standalone FMOD bank/event compatibility" ON)
 option(NEXTUI_H700 "Build for the NextUI H700 Mali/SDL2 runtime" OFF)
 if(NEXTUI_H700)
-    add_compile_definitions(BUTTERSCOTCH_NEXTUI_H700)
+    add_compile_definitions(
+        BUTTERSCOTCH_NEXTUI_H700
+        FORCE_SET_GL_ATTRIBUTES=1
+        GL_ATTRIBUTE_MAJOR_VERSION=2
+        GL_ATTRIBUTE_MINOR_VERSION=0
+        GL_ATTRIBUTE_PROFILE_MASK=SDL_GL_CONTEXT_PROFILE_ES
+    )
 endif()
 # Noop renderer is exclusive to the noop desktop backend (no window, no GL).
 # Auto-enable for BACKEND=noop and reject otherwise.
