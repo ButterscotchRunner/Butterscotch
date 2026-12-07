@@ -28,34 +28,21 @@ static SDL_Window *tryOpenWindow(int reqW, int reqH, const char* title, Uint32 f
             flags
         );
     }
+    if (gfx == LEGACY_GL
 #ifdef BUTTERSCOTCH_NEXTUI_H700
-    if (gfx == MODERN_GL) {
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
-
-        SDL_Window *newWindow = SDL_CreateWindow(
-            title,
-            SDL_WINDOWPOS_UNDEFINED,
-            SDL_WINDOWPOS_UNDEFINED,
-            reqW, reqH,
-            flags
-        );
-
-        if (newWindow) {
-            if (SDL_GL_CreateContext(newWindow)) {
-                return newWindow;
-            }
-            SDL_DestroyWindow(newWindow);
-        }
-        return NULL;
-    }
+        || gfx == MODERN_GL
 #endif
-    if (gfx == LEGACY_GL) {
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 1);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, 0);
+    ) {
+        if (gfx == MODERN_GL) {
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
+        } else if (gfx == LEGACY_GL) {
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 1);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, 0);
+        }
 
         SDL_Window *newWindow = SDL_CreateWindow(
             title,
