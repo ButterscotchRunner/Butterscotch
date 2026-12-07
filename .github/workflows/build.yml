@@ -7,6 +7,9 @@ on:
     branches: [main]
 
 jobs:
+  NextUIH700:
+    uses: ./.github/workflows/build-nextui-h700.yml
+
   Unix:
     uses: ./.github/workflows/build-desktop.yml
     with:

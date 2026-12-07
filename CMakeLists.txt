@@ -140,6 +140,10 @@ option(ENABLE_MODERN_GL "Enable the modern OpenGL renderer" ON)
 option(ENABLE_NOOP_RENDERER "Enable the no-op renderer (headless stub, no drawing)" OFF)
 option(ENABLE_PHYSICS "Enable Box2D physics support" ON)
 option(ENABLE_FMOD "Enable standalone FMOD bank/event compatibility" ON)
+option(NEXTUI_H700 "Build for the NextUI H700 Mali/SDL2 runtime" OFF)
+if(NEXTUI_H700)
+    add_compile_definitions(BUTTERSCOTCH_NEXTUI_H700)
+endif()
 # Noop renderer is exclusive to the noop desktop backend (no window, no GL).
 # Auto-enable for BACKEND=noop and reject otherwise.
 if(BACKEND STREQUAL "noop")
@@ -1017,5 +1021,19 @@ elseif(PLATFORM STREQUAL "ps3")
     target_link_libraries(butterscotch PRIVATE bzip2 sha1 ps3gl mojoal ${SDL2_LIBRARIES} gcm_sys rsx sysutil io audio rt lv2 m stb_ds stb_vorbis)
 elseif(PLATFORM STREQUAL "vita")
 else()
-    message(FATAL_ERROR "Unknown platform! ${PLATFORM}")
+endif()
+
+if(NEXTUI_H700)
+    set(NEXTUI_H700_PACKAGE "${CMAKE_SOURCE_DIR}/ports/nextui-h700/butterscotch-nextui-h700.zip")
+    add_custom_target(nextui-h700-package
+        COMMAND "${CMAKE_COMMAND}"
+            "-DBINARY=$<TARGET_FILE:butterscotch>"
+            "-DOUTPUT=${NEXTUI_H700_PACKAGE}"
+            "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
+            "-DCMAKE_BINARY_DIR=${CMAKE_BINARY_DIR}"
+            -P "${CMAKE_SOURCE_DIR}/cmake/build-nextui-h700-package.cmake"
+        DEPENDS butterscotch
+        COMMENT "Building NextUI H700 package"
+        VERBATIM
+    )
 endif()

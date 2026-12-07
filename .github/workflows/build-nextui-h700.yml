@@ -1,0 +1,81 @@
+name: NextUI H700
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-nextui-h700:
+    name: Build (NextUI H700)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install package tools
+        run: sudo apt-get update && sudo apt-get install -y curl unzip zip
+
+      - name: Build native GLES 2 executable
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/src" \
+            ghcr.io/loveretro/h700-toolchain:latest \
+            sh -lc '
+              set -e
+              cd /src
+              rm -rf build-nextui-h700-gles2
+              export PKG_CONFIG_PATH="/opt/nextui/lib/pkgconfig:/opt/aarch64-nextui-linux-gnu/aarch64-nextui-linux-gnu/libc/usr/lib/pkgconfig:/opt/aarch64-nextui-linux-gnu/aarch64-nextui-linux-gnu/libc/usr/share/pkgconfig"
+              export PKG_CONFIG_LIBDIR="/opt/nextui/lib/pkgconfig:/opt/aarch64-nextui-linux-gnu/aarch64-nextui-linux-gnu/libc/usr/lib/pkgconfig"
+              export PKG_CONFIG_SYSROOT_DIR="/opt/aarch64-nextui-linux-gnu/aarch64-nextui-linux-gnu/libc"
+              cmake -S /src -B /src/build-nextui-h700-gles2 -G Ninja \
+                -DCMAKE_TOOLCHAIN_FILE=/opt/aarch64-nextui-linux-gnu/Toolchain.cmake \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DBACKEND=sdl2 \
+                -DNEXTUI_H700=ON \
+                -DVIDEO_BACKEND=none \
+                -DENABLE_MODERN_GL=ON \
+                -DENABLE_LEGACY_GL=ON \
+                -DENABLE_FMOD=ON \
+                -DENABLE_PHYSICS=ON \
+                -DCMAKE_PREFIX_PATH=/opt/nextui \
+                -DCMAKE_C_FLAGS="-mcpu=cortex-a53"
+              cmake --build /src/build-nextui-h700-gles2 -j$(nproc)
+            '
+
+      - name: Verify AArch64 executable
+        run: |
+          file build-nextui-h700-gles2/butterscotch
+          docker run --rm \
+            -v "${{ github.workspace }}:/src" \
+            ghcr.io/loveretro/h700-toolchain:latest \
+            sh -lc '
+              aarch64-nextui-linux-gnu-readelf -d /src/build-nextui-h700-gles2/butterscotch |
+                grep "libSDL2-2.0.so.0"
+            '
+
+      - name: Build NextUI package
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/src" \
+            ghcr.io/loveretro/h700-toolchain:latest \
+            sh -lc 'cd /src && cmake --build build-nextui-h700-gles2 --target nextui-h700-package'
+
+      - name: Verify package
+        run: |
+          unzip -t ports/nextui-h700/butterscotch-nextui-h700.zip
+          sha256sum ports/nextui-h700/butterscotch-nextui-h700.zip
+
+      - name: Upload H700 package
+        uses: actions/upload-artifact@v7
+        with:
+          name: butterscotch-nextui-h700
+          path: ports/nextui-h700/butterscotch-nextui-h700.zip
+          if-no-files-found: error
