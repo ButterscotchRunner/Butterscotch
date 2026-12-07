@@ -21,15 +21,6 @@ static SDL_GameController* openControllers[MAX_GAMEPADS];
 #ifndef FORCE_SET_GL_ATTRIBUTES
 #define FORCE_SET_GL_ATTRIBUTES 0
 #endif
-#ifndef GL_ATTRIBUTE_MAJOR_VERSION
-#define GL_ATTRIBUTE_MAJOR_VERSION 1
-#endif
-#ifndef GL_ATTRIBUTE_MINOR_VERSION
-#define GL_ATTRIBUTE_MINOR_VERSION 1
-#endif
-#ifndef GL_ATTRIBUTE_PROFILE_MASK
-#define GL_ATTRIBUTE_PROFILE_MASK 0
-#endif
 
 static SDL_Window *tryOpenWindow(int reqW, int reqH, const char* title, Uint32 flags) {
     if (gfx == SOFTWARE) {
