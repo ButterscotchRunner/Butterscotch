@@ -237,6 +237,13 @@ endif()
 # Platform specific files builds
 file(GLOB PLATFORM_SOURCES src/${PLATFORM}/*.c)
 
+if(NEXTUI_H700)
+    list(APPEND SOURCES
+        "${CMAKE_SOURCE_DIR}/ports/nextui-h700/src/nextui_h700.c"
+    )
+    include_directories("${CMAKE_SOURCE_DIR}/ports/nextui-h700/src")
+endif()
+
 if(PLATFORM STREQUAL "android")
     add_library(butterscotch SHARED ${SOURCES} ${PLATFORM_SOURCES} ${AUDIO_SOURCES} ${DEFAULT_FONT_SOURCES})
 else()

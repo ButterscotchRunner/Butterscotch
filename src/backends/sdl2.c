@@ -8,6 +8,9 @@
 #include "platformdefs.h"
 #include "gettime.h"
 #include "runner_mouse.h"
+#ifdef BUTTERSCOTCH_NEXTUI_H700
+#include "nextui_h700.h"
+#endif
 #ifdef PLATFORM_SWITCH
 #include <switch.h>
 #include "switch_input.h"
@@ -500,6 +503,9 @@ bool platformHandleEvents(void) {
 #ifdef PLATFORM_SWITCH
     return SwitchInput_handleEvents(g_runner);
 #else
+#ifdef BUTTERSCOTCH_NEXTUI_H700
+    nextui_h700_lid_poll(g_runner);
+#endif
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
@@ -510,6 +516,18 @@ bool platformHandleEvents(void) {
                 break;
         }
         switch(e.type) {
+            case SDL_JOYBUTTONDOWN:
+#ifdef BUTTERSCOTCH_NEXTUI_H700
+                if (nextui_h700_menu_event(&e))
+                    return true;
+#endif
+                break;
+            case SDL_CONTROLLERBUTTONDOWN:
+#ifdef BUTTERSCOTCH_NEXTUI_H700
+                if (nextui_h700_menu_event(&e))
+                    return true;
+#endif
+                break;
             case SDL_KEYDOWN:
                 // During playback, suppress real keyboard input
                 if (e.key.repeat != 0)
@@ -564,18 +582,6 @@ bool platformHandleEvents(void) {
                 }
                 break;
             }
-#ifdef BUTTERSCOTCH_NEXTUI_H700
-            case SDL_JOYBUTTONDOWN:
-                // H700 physical Menu button is joystick button 8.
-                if (e.jbutton.button == 8)
-                    return true;
-                break;
-            case SDL_CONTROLLERBUTTONDOWN:
-                if (e.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE ||
-                    e.cbutton.button == SDL_CONTROLLER_BUTTON_BACK)
-                    return true;
-                break;
-#endif
             case SDL_QUIT:
                 return true;
                 break;

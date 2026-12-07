@@ -131,21 +131,13 @@ case "$GAME_SUBDIR" in
 esac
 mkdir -p "$GAME_SAVE_DIR"
 
-set -- --fullscreen --window-size 720x480 --renderer modern-gl --save-folder "$GAME_SAVE_DIR"
+set -- --fullscreen --renderer modern-gl --lazy-rooms --lazy-textures --lazy-audio --load-type load-per-chunk --save-folder "$GAME_SAVE_DIR"
 if [ -n "$GAME_ARG" ]; then
     set -- "$@" "$GAME_ARG"
 fi
 
 APP_PID=
-MONITOR_PID=
 cleanup_suspend_monitor() {
-    if [ -n "$MONITOR_PID" ] && kill -0 "$MONITOR_PID" 2>/dev/null; then
-        kill -TERM "$MONITOR_PID" 2>/dev/null || true
-        wait "$MONITOR_PID" 2>/dev/null || true
-    fi
-    if [ -n "$APP_PID" ] && kill -0 "$APP_PID" 2>/dev/null; then
-        kill -CONT "$APP_PID" 2>/dev/null || true
-    fi
     echo 0 > /sys/class/graphics/fb0/blank 2>/dev/null || true
     if [ -n "$SYNC_SETTINGS" ]; then
         "$SYNC_SETTINGS" >/dev/null 2>&1 &
@@ -156,41 +148,6 @@ trap cleanup_suspend_monitor EXIT HUP INT TERM
 ./butterscotch "$@" >>"$LOG_DIR/$EMU_TAG.txt" 2>&1 &
 APP_PID=$!
 
-HALLKEY=/sys/class/power_supply/axp2202-battery/hallkey
-SUSPEND_SCRIPT=$SYSTEM_PATH/bin/suspend
-
-if [ -r "$HALLKEY" ] && [ -x "$SUSPEND_SCRIPT" ]; then
-    (
-        SUSPENDED=0
-        while kill -0 "$APP_PID" 2>/dev/null; do
-            LID_STATE=$(cat "$HALLKEY" 2>/dev/null || echo 1)
-
-            if [ "$LID_STATE" = "0" ] && [ "$SUSPENDED" = "0" ]; then
-                SUSPENDED=1
-                kill -STOP "$APP_PID" 2>/dev/null || true
-                echo 1 > /sys/class/graphics/fb0/blank 2>/dev/null || true
-                sync
-
-                echo "Clamshell closed; suspending Butterscotch" >>"$LOG_DIR/$EMU_TAG.txt"
-                "$SUSPEND_SCRIPT" >>"$LOG_DIR/$EMU_TAG.txt" 2>&1
-                SUSPEND_STATUS=$?
-                echo "Suspend resumed with status $SUSPEND_STATUS" >>"$LOG_DIR/$EMU_TAG.txt"
-
-                echo 0 > /sys/class/graphics/fb0/blank 2>/dev/null || true
-                sync
-                if [ -n "$SYNC_SETTINGS" ]; then
-                    "$SYNC_SETTINGS" >/dev/null 2>&1 &
-                fi
-                kill -CONT "$APP_PID" 2>/dev/null || true
-
-                SUSPENDED=0
-            fi
-
-            sleep 0.25
-        done
-    ) &
-    MONITOR_PID=$!
-fi
 
 wait "$APP_PID"
 APP_STATUS=$?
