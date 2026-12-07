@@ -48,31 +48,60 @@ done
 cd "$PAK_DIR" || exit 1
 
 GAME_ARG=
+GAME_SUBDIR=
 if [ -n "$ROM" ]; then
     if [ -d "$ROM" ]; then
         if [ -f "$ROM/data.win" ]; then
             GAME_ARG=$ROM/data.win
+            GAME_SUBDIR=$(basename "$ROM")
         elif [ -f "$ROM/assets/game.unx" ]; then
             GAME_ARG=$ROM/assets/game.unx
+            GAME_SUBDIR=$(basename "$ROM")
         elif [ -f "$ROM/game.droid" ]; then
             GAME_ARG=$ROM/game.droid
+            GAME_SUBDIR=$(basename "$ROM")
         else
             GAME_ARG=$ROM
+            GAME_SUBDIR=$(basename "$ROM")
         fi
     elif [ -f "$ROM" ]; then
         ROM_DIR=$(dirname "$ROM")
         if [ -f "$ROM_DIR/data.win" ] && [ "$(basename "$ROM")" != "data.win" ]; then
             GAME_ARG=$ROM_DIR/data.win
+            GAME_SUBDIR=$(basename "$ROM_DIR")
         elif [ -f "$ROM_DIR/assets/game.unx" ] && [ "$(basename "$ROM")" != "game.unx" ]; then
             GAME_ARG=$ROM_DIR/assets/game.unx
+            GAME_SUBDIR=$(basename "$ROM_DIR")
         else
             GAME_ARG=$ROM
+            ROM_REL=${ROM#"$SDCARD_PATH"/Roms/GameMaker\ Studio\ \(GMS\)/}
+            if [ "$ROM_REL" != "$ROM" ] && [ -n "${ROM_REL%%/*}" ]; then
+                GAME_SUBDIR=${ROM_REL%%/*}
+            fi
         fi
     fi
 elif [ -f "$PAK_DIR/data.win" ]; then
     GAME_ARG=$PAK_DIR/data.win
 elif [ -f "$PAK_DIR/assets/game.unx" ]; then
     GAME_ARG=$PAK_DIR/assets/game.unx
+fi
+
+# Store saves below Saves/GMS using the game's relative position in Roms.
+# Example: Roms/GameMaker Studio (GMS)/Deltarune/data.win
+#          -> Saves/GMS/Deltarune
+GMS_ROOT="$SDCARD_PATH/Roms/GameMaker Studio (GMS)"
+GAME_SUBDIR=
+if [ -n "$GAME_ARG" ]; then
+    GAME_DIR=$(dirname "$GAME_ARG")
+    case "$GAME_DIR" in
+        */assets) GAME_DIR=${GAME_DIR%/assets} ;;
+    esac
+    GAME_REL=${GAME_DIR#"$GMS_ROOT"/}
+    if [ "$GAME_REL" != "$GAME_DIR" ] && [ -n "$GAME_REL" ]; then
+        GAME_SUBDIR=$GAME_REL
+    elif [ "$GAME_DIR" = "$PAK_DIR" ]; then
+        GAME_SUBDIR=
+    fi
 fi
 
 SYNC_SETTINGS=""
@@ -92,7 +121,17 @@ fi
     echo "SDL_AUDIODRIVER=$SDL_AUDIODRIVER"
 } >"$LOG_DIR/$EMU_TAG.txt" 2>&1
 
-set -- --fullscreen --window-size 720x480 --renderer modern-gl --save-folder "$SAVE_DIR/$EMU_TAG"
+case "$GAME_SUBDIR" in
+    ""|GAMES|GMS)
+        GAME_SAVE_DIR="$SAVE_DIR/$EMU_TAG"
+        ;;
+    *)
+        GAME_SAVE_DIR="$SAVE_DIR/$EMU_TAG/$GAME_SUBDIR"
+        ;;
+esac
+mkdir -p "$GAME_SAVE_DIR"
+
+set -- --fullscreen --window-size 720x480 --renderer modern-gl --save-folder "$GAME_SAVE_DIR"
 if [ -n "$GAME_ARG" ]; then
     set -- "$@" "$GAME_ARG"
 fi

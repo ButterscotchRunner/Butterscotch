@@ -45,7 +45,15 @@ each exported game in `Roms/GameMaker Studio (GMS)`. The folder should contain
 Saves are stored at:
 
 ```text
-.userdata/h700/Saves/GMS/
+Saves/GMS/
+```
+
+The folder structure below `Roms/GameMaker Studio (GMS)/` is mirrored into
+the saves folder. For example:
+
+```text
+Roms/GameMaker Studio (GMS)/GameTitle/data.win
+Saves/GMS/GameTitle/
 ```
 
 Logs are written to:
