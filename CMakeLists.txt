@@ -132,25 +132,51 @@ endif()
 option(ENABLE_WAD14 "Enable support for WAD Version 14 and below" ON)
 option(ENABLE_WAD16 "Enable support for WAD Version 15/16" ON)
 option(ENABLE_WAD17 "Enable support for WAD Version 17" ON)
+
 option(ENABLE_LEGACY_GL "Enable the legacy OpenGL renderer" ON)
 if(PLATFORM STREQUAL "switch" OR PLATFORM STREQUAL "webos" OR PLATFORM STREQUAL "web")
     set(ENABLE_LEGACY_GL OFF CACHE BOOL "Enable the legacy OpenGL renderer" FORCE)
 endif()
 option(ENABLE_MODERN_GL "Enable the modern OpenGL renderer" ON)
+option(USE_DESKTOP_GL "Include desktop OpenGL contexts in the GL fallback list" ON)
+set(GL_PRIORITY_MAJOR "" CACHE STRING "Preferred OpenGL major version")
+set(GL_PRIORITY_MINOR "" CACHE STRING "Preferred OpenGL minor version")
+set(GL_PRIORITY_GLES OFF CACHE BOOL "Preferred OpenGL version is GLES")
+if(USE_DESKTOP_GL)
+    add_compile_definitions(USE_DESKTOP_GL)
+endif()
+if(NOT GL_PRIORITY_MAJOR STREQUAL "" OR NOT GL_PRIORITY_MINOR STREQUAL "")
+    if(GL_PRIORITY_MAJOR STREQUAL "" OR GL_PRIORITY_MINOR STREQUAL "")
+        message(FATAL_ERROR "GL_PRIORITY_MAJOR and GL_PRIORITY_MINOR must be set together")
+    endif()
+    add_compile_definitions(
+        GL_PRIORITY_MAJOR=${GL_PRIORITY_MAJOR}
+        GL_PRIORITY_MINOR=${GL_PRIORITY_MINOR}
+    )
+    if(GL_PRIORITY_GLES)
+        add_compile_definitions(GL_PRIORITY_GLES=1)
+    else()
+        add_compile_definitions(GL_PRIORITY_GLES=0)
+    endif()
+endif()
+
 option(ENABLE_NOOP_RENDERER "Enable the no-op renderer (headless stub, no drawing)" OFF)
 option(ENABLE_PHYSICS "Enable Box2D physics support" ON)
 option(ENABLE_FMOD "Enable standalone FMOD bank/event compatibility" ON)
+
 option(NEXTUI_H700 "Build for the NextUI H700 Mali/SDL2 runtime" OFF)
 if(NEXTUI_H700)
-    add_compile_definitions(
-        BUTTERSCOTCH_NEXTUI_H700
-        FORCE_SET_GL_ATTRIBUTES=1
-        GL_ATTRIBUTE_MAJOR_VERSION=2
-        GL_ATTRIBUTE_MINOR_VERSION=0
-        GL_ATTRIBUTE_PROFILE_MASK=SDL_GL_CONTEXT_PROFILE_ES
-        GL_ATTRIBUTE_FLAGS=0
-    )
+    set(USE_DESKTOP_GL OFF CACHE BOOL "Include desktop OpenGL contexts in the GL fallback list" FORCE)
+    add_compile_definitions(BUTTERSCOTCH_NEXTUI_H700)
+    if(GL_PRIORITY_MAJOR STREQUAL "")
+        set(GL_PRIORITY_MAJOR "2" CACHE STRING "Preferred OpenGL major version" FORCE)
+    endif()
+    if(GL_PRIORITY_MINOR STREQUAL "")
+        set(GL_PRIORITY_MINOR "0" CACHE STRING "Preferred OpenGL minor version" FORCE)
+    endif()
+    set(GL_PRIORITY_GLES ON CACHE BOOL "Preferred OpenGL version is GLES" FORCE)
 endif()
+
 # Noop renderer is exclusive to the noop desktop backend (no window, no GL).
 # Auto-enable for BACKEND=noop and reject otherwise.
 if(BACKEND STREQUAL "noop")

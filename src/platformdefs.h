@@ -159,8 +159,12 @@ static const struct {
     uint8_t major, minor;
     bool gles;
 } GLCommon_versions[] = {
+#if defined(GL_PRIORITY_MAJOR) && defined(GL_PRIORITY_MINOR)
+    /* Compile-time preferred context, tried before the normal fallback list */
+    { GL_PRIORITY_MAJOR, GL_PRIORITY_MINOR, GL_PRIORITY_GLES != 0 },
+#endif
     /* Desktop GL */
-#ifndef DISABLE_DESKTOP_GL
+#ifdef USE_DESKTOP_GL
     { 4, 6, false },
     { 4, 5, false },
     { 4, 4, false },
