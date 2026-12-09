@@ -14122,6 +14122,25 @@ static RValue builtin_place_meeting(VMContext* ctx, RValue* args, int32_t argCou
     return RValue_makeBool(found);
 }
 
+bool VMBuiltins_placeMeeting(Runner* runner, Instance* instance,
+    GMLReal x, GMLReal y, int32_t target) {
+    if (runner == nullptr || instance == nullptr) return false;
+    VMContext ctx = {0};
+    CallFrame frame = {0};
+    frame.self = instance;
+    ctx.runner = runner;
+    ctx.currentCallFrame = &frame;
+    RValue args[3] = {
+        RValue_makeReal(x),
+        RValue_makeReal(y),
+        RValue_makeInt32(target)
+    };
+    RValue result = builtin_place_meeting(&ctx, args, 3);
+    bool found = RValue_toBool(result);
+    RValue_free(&result);
+    return found;
+}
+
 // GameMaker rounds the coordinates when in collision compatibility mode
 static inline GMLReal compatRoundCoord(GMLReal v) { return GMLReal_bankersRound(v); }
 
