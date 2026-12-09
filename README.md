@@ -152,8 +152,7 @@ MIPS big-endian builds do not have ffmpeg compiled in and won't work with functi
 
 ## Community Ports
 
-* [Xbox 360 (Butterscotch-360)](https://github.com/ceilingtilefan/Butterscotch-360) by @ceilingtilefan
-* [3DS, Wii and Wii U (Cinnamon)](https://github.com/Project-Sunshine-Native/cinnamon) by @casrielasriel, @grayforz24682
+* [3DS, Wii and Wii U (Cinnamon)](https://project-sunshine-native.github.io/website/) by @casrielasriel, @grayforz24682
 
 ## Building Butterscotch
 
