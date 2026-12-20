@@ -8,6 +8,9 @@
 #include "platformdefs.h"
 #include "gettime.h"
 #include "runner_mouse.h"
+#ifdef BUTTERSCOTCH_NEXTUI_H700
+#include "nextui_h700.h"
+#endif
 #ifdef PLATFORM_SWITCH
 #include <switch.h>
 #include "switch_input.h"
@@ -496,6 +499,9 @@ bool platformHandleEvents(void) {
 #ifdef PLATFORM_SWITCH
     return SwitchInput_handleEvents(g_runner);
 #else
+#ifdef BUTTERSCOTCH_NEXTUI_H700
+    nextui_h700_lid_poll(g_runner);
+#endif
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
@@ -506,6 +512,18 @@ bool platformHandleEvents(void) {
                 break;
         }
         switch(e.type) {
+            case SDL_JOYBUTTONDOWN:
+#ifdef BUTTERSCOTCH_NEXTUI_H700
+                if (nextui_h700_menu_event(&e))
+                    return true;
+#endif
+                break;
+            case SDL_CONTROLLERBUTTONDOWN:
+#ifdef BUTTERSCOTCH_NEXTUI_H700
+                if (nextui_h700_menu_event(&e))
+                    return true;
+#endif
+                break;
             case SDL_KEYDOWN:
                 // During playback, suppress real keyboard input
                 if (e.key.repeat != 0)

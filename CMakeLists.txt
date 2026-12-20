@@ -132,14 +132,51 @@ endif()
 option(ENABLE_WAD14 "Enable support for WAD Version 14 and below" ON)
 option(ENABLE_WAD16 "Enable support for WAD Version 15/16" ON)
 option(ENABLE_WAD17 "Enable support for WAD Version 17" ON)
+
 option(ENABLE_LEGACY_GL "Enable the legacy OpenGL renderer" ON)
 if(PLATFORM STREQUAL "switch" OR PLATFORM STREQUAL "webos" OR PLATFORM STREQUAL "web")
     set(ENABLE_LEGACY_GL OFF CACHE BOOL "Enable the legacy OpenGL renderer" FORCE)
 endif()
 option(ENABLE_MODERN_GL "Enable the modern OpenGL renderer" ON)
+option(USE_DESKTOP_GL "Include desktop OpenGL contexts in the GL fallback list" ON)
+set(GL_PRIORITY_MAJOR "" CACHE STRING "Preferred OpenGL major version")
+set(GL_PRIORITY_MINOR "" CACHE STRING "Preferred OpenGL minor version")
+set(GL_PRIORITY_GLES OFF CACHE BOOL "Preferred OpenGL version is GLES")
+if(USE_DESKTOP_GL)
+    add_compile_definitions(USE_DESKTOP_GL)
+endif()
+if(NOT GL_PRIORITY_MAJOR STREQUAL "" OR NOT GL_PRIORITY_MINOR STREQUAL "")
+    if(GL_PRIORITY_MAJOR STREQUAL "" OR GL_PRIORITY_MINOR STREQUAL "")
+        message(FATAL_ERROR "GL_PRIORITY_MAJOR and GL_PRIORITY_MINOR must be set together")
+    endif()
+    add_compile_definitions(
+        GL_PRIORITY_MAJOR=${GL_PRIORITY_MAJOR}
+        GL_PRIORITY_MINOR=${GL_PRIORITY_MINOR}
+    )
+    if(GL_PRIORITY_GLES)
+        add_compile_definitions(GL_PRIORITY_GLES=1)
+    else()
+        add_compile_definitions(GL_PRIORITY_GLES=0)
+    endif()
+endif()
+
 option(ENABLE_NOOP_RENDERER "Enable the no-op renderer (headless stub, no drawing)" OFF)
 option(ENABLE_PHYSICS "Enable Box2D physics support" ON)
 option(ENABLE_FMOD "Enable standalone FMOD bank/event compatibility" ON)
+
+option(NEXTUI_H700 "Build for the NextUI H700 Mali/SDL2 runtime" OFF)
+if(NEXTUI_H700)
+    set(USE_DESKTOP_GL OFF CACHE BOOL "Include desktop OpenGL contexts in the GL fallback list" FORCE)
+    add_compile_definitions(BUTTERSCOTCH_NEXTUI_H700)
+    if(GL_PRIORITY_MAJOR STREQUAL "")
+        set(GL_PRIORITY_MAJOR "2" CACHE STRING "Preferred OpenGL major version" FORCE)
+    endif()
+    if(GL_PRIORITY_MINOR STREQUAL "")
+        set(GL_PRIORITY_MINOR "0" CACHE STRING "Preferred OpenGL minor version" FORCE)
+    endif()
+    set(GL_PRIORITY_GLES ON CACHE BOOL "Preferred OpenGL version is GLES" FORCE)
+endif()
+
 # Noop renderer is exclusive to the noop desktop backend (no window, no GL).
 # Auto-enable for BACKEND=noop and reject otherwise.
 if(BACKEND STREQUAL "noop")
@@ -199,6 +236,13 @@ endif()
 
 # Platform specific files builds
 file(GLOB PLATFORM_SOURCES src/${PLATFORM}/*.c)
+
+if(NEXTUI_H700)
+    list(APPEND SOURCES
+        "${CMAKE_SOURCE_DIR}/ports/nextui-h700/src/nextui_h700.c"
+    )
+    include_directories("${CMAKE_SOURCE_DIR}/ports/nextui-h700/src")
+endif()
 
 if(PLATFORM STREQUAL "android")
     add_library(butterscotch SHARED ${SOURCES} ${PLATFORM_SOURCES} ${AUDIO_SOURCES} ${DEFAULT_FONT_SOURCES})
@@ -1017,5 +1061,19 @@ elseif(PLATFORM STREQUAL "ps3")
     target_link_libraries(butterscotch PRIVATE bzip2 sha1 ps3gl mojoal ${SDL2_LIBRARIES} gcm_sys rsx sysutil io audio rt lv2 m stb_ds stb_vorbis)
 elseif(PLATFORM STREQUAL "vita")
 else()
-    message(FATAL_ERROR "Unknown platform! ${PLATFORM}")
+endif()
+
+if(NEXTUI_H700)
+    set(NEXTUI_H700_PACKAGE "${CMAKE_SOURCE_DIR}/ports/nextui-h700/butterscotch-nextui-h700.zip")
+    add_custom_target(nextui-h700-package
+        COMMAND "${CMAKE_COMMAND}"
+            "-DBINARY=$<TARGET_FILE:butterscotch>"
+            "-DOUTPUT=${NEXTUI_H700_PACKAGE}"
+            "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
+            "-DCMAKE_BINARY_DIR=${CMAKE_BINARY_DIR}"
+            -P "${CMAKE_SOURCE_DIR}/cmake/nextui-h700.cmake"
+        DEPENDS butterscotch
+        COMMENT "Building NextUI H700 package"
+        VERBATIM
+    )
 endif()
