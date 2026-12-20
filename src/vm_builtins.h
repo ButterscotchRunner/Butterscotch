@@ -281,6 +281,8 @@ typedef enum {
 } BuiltinVarId;
 
 void VMBuiltins_registerAll(VMContext* ctx);
+bool VMBuiltins_placeMeeting(struct Runner* runner, Instance* instance,
+    GMLReal x, GMLReal y, int32_t target);
 struct Renderer;
 // Renderer lifecycle/view hooks for the legacy 3D builtins.
 void VMBuiltins_resetD3D(struct Renderer* renderer);
