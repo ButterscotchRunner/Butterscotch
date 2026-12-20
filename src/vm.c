@@ -3649,7 +3649,6 @@ RValue VM_executeCode(VMContext* ctx, int32_t codeIndex, Instance* selfInstance,
 
     // Create a CallFrame for this script
     CallFrame callFrame = {0};
-    callFrame.parent = ctx->currentCallFrame;
     callFrame.codeIndex = codeIndex;
     callFrame.initialSelf = selfInstance;
     callFrame.initialOther = otherInstance;
@@ -3701,6 +3700,7 @@ RValue VM_executeCode(VMContext* ctx, int32_t codeIndex, Instance* selfInstance,
     ctx->savearefBalance = 0;
 
     // We don't need to worry about allocating it on the stack because this CallFrame's lifecycle is always active while this script is executing
+    CallFrame *oldCallFrame = ctx->currentCallFrame;
     ctx->currentCallFrame = &callFrame;
 
     // Execute the callee
@@ -3725,7 +3725,7 @@ RValue VM_executeCode(VMContext* ctx, int32_t codeIndex, Instance* selfInstance,
     }
     ctx->localsTop -= callFrame.localVarsCount;
 
-    ctx->currentCallFrame = callFrame.parent;
+    ctx->currentCallFrame = oldCallFrame;
 
     // Restore caller frame
     ctx->ip = instructionPointerWhenTheCallFrameWasCreated;
