@@ -163,7 +163,6 @@ jobs:
           name: butterscotch-sdl2-windows-${{ matrix.arch }}
           path: |
             build/butterscotch.exe
-            build/discord-rpc.dll
             build/discord-rpc-LICENSE
             build/rapidjson-LICENSE
 

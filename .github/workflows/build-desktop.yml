@@ -285,6 +285,5 @@ jobs:
           name: Butterscotch-${{ matrix.os_config.name }}-${{ matrix.arch }}
           path: |
             build/butterscotch${{ matrix.os_config.executable_suffix }}
-            build/libdiscord-rpc.so
             build/discord-rpc-LICENSE
             build/rapidjson-LICENSE

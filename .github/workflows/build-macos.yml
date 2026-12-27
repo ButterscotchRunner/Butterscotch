@@ -153,6 +153,5 @@ jobs:
           name: butterscotch-appkit-macos-${{ matrix.label }}
           path: |
             build/butterscotch
-            build/libdiscord-rpc.dylib
             build/discord-rpc-LICENSE
             build/rapidjson-LICENSE
