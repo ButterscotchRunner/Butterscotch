@@ -19,6 +19,7 @@
 #include <float.h>
 #include "string_compat.h"
 #include "math_compat.h"
+#include "vm.h"
 #include <ctype.h>
 #include <time.h>
 #include <stdio.h>
@@ -1112,7 +1113,7 @@ RValue VMBuiltins_getVariable(VMContext* ctx, Instance* inst, int16_t builtinVar
                 val.ownsReference = false;
                 return val;
             }
-            return RValue_makeUndefined();
+            return IS_WAD14_OR_BELOW(ctx) ? RValue_makeReal(0.0) : RValue_makeUndefined();
         }
         case BUILTIN_VAR_ARGUMENT0:
         case BUILTIN_VAR_ARGUMENT1:
@@ -1136,7 +1137,7 @@ RValue VMBuiltins_getVariable(VMContext* ctx, Instance* inst, int16_t builtinVar
                 val.ownsReference = false;
                 return val;
             }
-            return RValue_makeUndefined();
+            return IS_WAD14_OR_BELOW(ctx) ? RValue_makeReal(0.0) : RValue_makeUndefined();
         }
 
         // Keyboard
@@ -3643,6 +3644,12 @@ static RValue builtin_random_set_seed(MAYBE_UNUSED VMContext* ctx, RValue* args,
     return RValue_makeUndefined();
 }
 
+static RValue builtin_random_get_seed(VMContext* ctx, RValue* args, int32_t argCount) {
+    uint32_t seed = ctx->runner->random.state[0];
+
+    return RValue_makeReal(seed);
+}
+
 static RValue builtin_random(MAYBE_UNUSED VMContext* ctx, RValue* args, int32_t argCount) {
     REQUIRE_ARGC_AT_LEAST("random", 1, RValue_makeReal(0.0));
     GMLReal n = RValue_toReal(args[0]);
@@ -4902,7 +4909,6 @@ static RValue builtin_script_execute(VMContext* ctx, RValue* args, int32_t argCo
     }
 
     // Pass remaining args (skip the script index)
-    RValue* scriptArgs = (argCount > 1) ? &args[1] : nullptr;
     int32_t scriptArgCount = argCount - 1;
 
     // If the method has a bound instance, temporarily swap currentInstance
@@ -4923,7 +4929,6 @@ static RValue builtin_script_execute(VMContext* ctx, RValue* args, int32_t argCo
         ctx->currentCallFrame->eventObjectIndex,
         ctx->currentCallFrame->eventType,
         ctx->currentCallFrame->eventSubtype,
-        scriptArgs,
         scriptArgCount
     );
     return result;
@@ -7366,9 +7371,12 @@ static bool resolveFunctionRef(VMContext* ctx, RValue funcRef, int32_t* outCodeI
 static BuiltinFunc g_arraySortBuiltin;
 
 static int arraySortCompareCustom(const void* a, const void* b) {
-    RValue callArgs[2];
-    callArgs[0] = RValue_makeIndependent(*(const RValue*) a);
-    callArgs[1] = RValue_makeIndependent(*(const RValue*) b);
+    assert(g_arraySortCtx->stack.top + 2 <= VM_STACK_SIZE);
+    RValue* callArgs = &g_arraySortCtx->stack.slots[g_arraySortCtx->stack.top];
+    g_arraySortCtx->stack.top += 2;
+    callArgs[0] = *(const RValue*) a;
+    callArgs[1] = *(const RValue*) b;
+
     RValue result;
     if (g_arraySortCodeIndex >= 0) {
         result = VM_executeCode(
@@ -7379,14 +7387,13 @@ static int arraySortCompareCustom(const void* a, const void* b) {
             g_arraySortCtx->currentCallFrame->eventObjectIndex,
             g_arraySortCtx->currentCallFrame->eventType,
             g_arraySortCtx->currentCallFrame->eventSubtype,
-            callArgs,
             2
         );
     } else {
         result = g_arraySortBuiltin(g_arraySortCtx, callArgs, 2);
     }
-    RValue_free(&callArgs[0]);
-    RValue_free(&callArgs[1]);
+
+    g_arraySortCtx->stack.top -= 2;
     int32_t cmp = RValue_toInt32(result);
     RValue_free(&result);
     return cmp;
@@ -7508,6 +7515,15 @@ static RValue builtin_array_shuffle(VMContext* ctx, RValue* args, int32_t argCou
     }
     }
     return RValue_makeArray(outArr);
+}
+
+static RValue builtin_array_last(VMContext* ctx, RValue* args, int32_t argCount) {
+    REQUIRE_ARGC_AT_LEAST("array_last", 1, RValue_makeUndefined());
+    if (args[0].type != RVALUE_ARRAY || args[0].array == nullptr) return RValue_makeUndefined();
+    int32_t length = GMLArray_length1D(args[0].array);
+    RValue* slot = GMLArray_slot(args[0].array, length - 1);
+    if (slot == nullptr) return RValue_makeUndefined();
+    return RValue_makeIndependent(*slot);
 }
 
 // ===[ COLLISION FUNCTIONS]===
@@ -12916,7 +12932,7 @@ static RValue builtin_draw_arrow(MAYBE_UNUSED VMContext* ctx, RValue* args, int3
         uint32_t color = runner->renderer->drawColor;
         float alpha = runner->renderer->drawAlpha;
 
-        runner->renderer->vtable->drawLine(runner->renderer, x1, y1, x2, y2, color, color, alpha);
+        runner->renderer->vtable->drawLine(runner->renderer, x1, y1, x2, y2, 1.0f, color, alpha);
         runner->renderer->vtable->drawTriangle(runner->renderer, tx1, ty1, tx2, ty2, tx3, ty3, color, color, color, alpha, false);
     }
 
@@ -13924,10 +13940,6 @@ static RValue builtin_color_get_value(MAYBE_UNUSED VMContext* ctx, RValue* args,
     return RValue_makeReal(v);
 }
 
-// Display stubs
-STUB_RETURN_VALUE(display_get_width, 640.0)
-STUB_RETURN_VALUE(display_get_height, 480.0)
-
 static int32_t resolveGuiWidth(Runner* runner) {
     if (runner->guiWidth > 0) return runner->guiWidth;
     Room* room = runner->currentRoom;
@@ -13956,6 +13968,14 @@ static int32_t resolveGuiHeight(Runner* runner) {
     return 240;
 }
 
+static RValue builtin_display_get_width(VMContext* ctx, MAYBE_UNUSED RValue* args, MAYBE_UNUSED int32_t argCount) {
+    return RValue_makeReal(ctx->runner->applicationWidth);
+}
+
+static RValue builtin_display_get_height(VMContext* ctx, MAYBE_UNUSED RValue* args, MAYBE_UNUSED int32_t argCount) {
+    return RValue_makeReal(ctx->runner->applicationHeight);
+}
+
 static RValue builtin_display_get_gui_width(MAYBE_UNUSED VMContext* ctx, MAYBE_UNUSED RValue* args, MAYBE_UNUSED int32_t argCount) {
     Runner* runner = ctx->runner;
     return RValue_makeInt32(resolveGuiWidth(runner));
@@ -13964,6 +13984,20 @@ static RValue builtin_display_get_gui_width(MAYBE_UNUSED VMContext* ctx, MAYBE_U
 static RValue builtin_display_get_gui_height(MAYBE_UNUSED VMContext* ctx, MAYBE_UNUSED RValue* args, MAYBE_UNUSED int32_t argCount) {
     Runner* runner = ctx->runner;
     return RValue_makeInt32(resolveGuiHeight(runner));
+}
+
+static RValue builtin_display_mouse_get_x(VMContext* ctx, RValue* args, int32_t argCount) {
+    Runner* runner = (Runner*) ctx->runner;
+    GMLReal mouseRoomX, mouseRoomY;
+    Runner_getMouseRoomPosition(runner, &mouseRoomX, &mouseRoomY);
+    return RValue_makeReal(mouseRoomX);
+}
+
+static RValue builtin_display_mouse_get_y(VMContext* ctx, RValue* args, int32_t argCount) {
+    Runner* runner = (Runner*) ctx->runner;
+    GMLReal mouseRoomX, mouseRoomY;
+    Runner_getMouseRoomPosition(runner, &mouseRoomX, &mouseRoomY);
+    return RValue_makeReal(mouseRoomY);
 }
 
 static RValue builtinDeviceMouseX(VMContext* ctx, RValue* args, int32_t argCount) {
@@ -16263,7 +16297,6 @@ static RValue builtin_layer_depth(VMContext* ctx, RValue* args, MAYBE_UNUSED int
     RuntimeLayer* runtimeLayer = Runner_findRuntimeLayerById(runner, id);
     if (runtimeLayer != nullptr && runtimeLayer->depth != depth) {
         runtimeLayer->depth = depth;
-        runtimeLayer->drawOrder = ++runner->nextLayerDrawOrder;
         runner->drawableListSortDirty = true;
     }
 
@@ -17920,7 +17953,6 @@ static RValue builtin_NewGMLObject(VMContext* ctx, RValue* args, int32_t argCoun
     // Remember the constructor so member reads can fallback to its shared static struct.
     structInst->constructorCodeIndex = codeIndex;
 
-    RValue* ctorArgs = (argCount > 1) ? &args[1] : nullptr;
     int32_t ctorArgCount = argCount - 1;
     RValue result = VM_executeCode(
         ctx,
@@ -17930,7 +17962,6 @@ static RValue builtin_NewGMLObject(VMContext* ctx, RValue* args, int32_t argCoun
         ctx->currentCallFrame->eventObjectIndex,
         ctx->currentCallFrame->eventType,
         ctx->currentCallFrame->eventSubtype,
-        ctorArgs,
         ctorArgCount
     );
     RValue_free(&result);
@@ -19536,9 +19567,12 @@ typedef struct {
 } JsonReviver;
 
 static RValue jsonReviverCall(JsonReviver* reviver, const char* key, RValue value) {
-    RValue callArgs[2];
+    assert(reviver->ctx->stack.top + 2 <= VM_STACK_SIZE);
+    RValue* callArgs = &reviver->ctx->stack.slots[reviver->ctx->stack.top];
+    reviver->ctx->stack.top += 2;
     callArgs[0] = RValue_makeOwnedString(safeStrdup(key != nullptr ? key : ""));
     callArgs[1] = RValue_makeIndependent(value);
+
     Instance* savedInstance = reviver->ctx->currentCallFrame->self;
     if (reviver->boundInstance != nullptr) savedInstance = reviver->boundInstance;
     RValue result;
@@ -19551,12 +19585,12 @@ static RValue jsonReviverCall(JsonReviver* reviver, const char* key, RValue valu
             reviver->ctx->currentCallFrame->eventObjectIndex,
             reviver->ctx->currentCallFrame->eventType,
             reviver->ctx->currentCallFrame->eventSubtype,
-            callArgs,
             2
         );
     } else {
         result = reviver->builtin(reviver->ctx, callArgs, 2);
     }
+    reviver->ctx->stack.top -= 2;
     RValue_free(&callArgs[0]);
     RValue_free(&callArgs[1]);
     return result;
@@ -20204,7 +20238,7 @@ static RValue builtin_gpu_set_alphatestref(VMContext* ctx, RValue* args, int32_t
     return RValue_makeUndefined();
 }
 
-static RValue builtin_gpu_set_fog(VMContext* ctx, RValue* args, int32_t argCount) {
+static RValue builtin_d3d_set_fog(VMContext* ctx, RValue* args, int32_t argCount) {
     bool enable;
     int32_t color;
     float start, end;
@@ -23749,6 +23783,37 @@ static RValue builtin_draw_clear_depth(VMContext* ctx, RValue* args, int32_t arg
     return RValue_makeUndefined();
 }
 
+static RValue builtin_gpu_get_fog(VMContext* ctx, RValue* args, int32_t argCount) {
+    Renderer* renderer = ctx->runner->renderer;
+    if (!renderer || !renderer->vtable->gpuGetFog)
+        return RValue_makeUndefined();
+
+    bool enable;
+    uint32_t color;
+    float start;
+    float end;
+    renderer->vtable->gpuGetFog(renderer, &enable, &color, &start, &end);
+
+    RValue array = RValue_makeArray(GMLArray_create(ctx->dataWin, 4));
+    GMLArray_setOnArrayRef(&array, 0, RValue_makeBool(enable));
+    GMLArray_setOnArrayRef(&array, 1, RValue_makeInt32(color));
+    GMLArray_setOnArrayRef(&array, 2, RValue_makeReal(start));
+    GMLArray_setOnArrayRef(&array, 3, RValue_makeReal(end));
+
+    return array;
+}
+
+static RValue builtin_gpu_set_fog(VMContext* ctx, RValue* args, int32_t argCount) {
+    REQUIRE_ARGC("gpu_set_fog", 4, RValue_makeUndefined());
+    Renderer* renderer = ctx->runner->renderer;
+    if (!renderer || !renderer->vtable->gpuSetFog)
+        return RValue_makeUndefined();
+
+    renderer->vtable->gpuSetFog(renderer, RValue_toBool(args[0]), RValue_toColour(args[1]), RValue_toReal(args[2]), RValue_toReal(args[3]));
+
+    return RValue_makeUndefined();
+}
+
 static RValue d3dProjection(VMContext* ctx, RValue* args, int32_t argCount, bool extended) {
     Renderer* renderer = ctx->runner->renderer;
     if (!renderer || !renderer->vtable->applyProjection || argCount < (extended ? 13 : 9)) return RValue_makeUndefined();
@@ -24807,6 +24872,7 @@ void VMBuiltins_registerAll(VMContext* ctx) {
     VM_registerBuiltin(ctx, "matrix_set", builtin_matrix_set);
     // Random
     VM_registerBuiltin(ctx, "random_set_seed", builtin_random_set_seed);
+    VM_registerBuiltin(ctx, "random_get_seed", builtin_random_get_seed);
     VM_registerBuiltin(ctx, "random", builtin_random);
     VM_registerBuiltin(ctx, "random_range", builtin_random_range);
     VM_registerBuiltin(ctx, "irandom", builtin_irandom);
@@ -25053,6 +25119,7 @@ void VMBuiltins_registerAll(VMContext* ctx) {
     VM_registerBuiltin(ctx, "array_sort", builtin_array_sort);
     VM_registerBuiltin(ctx, "array_equals", builtin_array_equals);
     VM_registerBuiltin(ctx, "array_shuffle", builtin_array_shuffle);
+    VM_registerBuiltin(ctx, "array_last", builtin_array_last);
 
     // Steam stubs
     VM_registerBuiltin(ctx, "steam_initialised", builtin_steam_initialised);
@@ -25444,6 +25511,8 @@ void VMBuiltins_registerAll(VMContext* ctx) {
     VM_registerBuiltin(ctx, "draw_get_halign", builtin_draw_get_halign);
     VM_registerBuiltin(ctx, "draw_get_valign", builtin_draw_get_valign);
 
+    // GPU
+    VM_registerBuiltin(ctx, "gpu_get_fog", builtin_gpu_get_fog);
 
     // Motion
     VM_registerBuiltin(ctx, "motion_add", builtin_motion_add);
@@ -25521,6 +25590,8 @@ void VMBuiltins_registerAll(VMContext* ctx) {
     VM_registerBuiltin(ctx, "display_set_gui_size", builtin_display_set_gui_size);
     VM_registerBuiltin(ctx, "display_set_gui_maximise", builtin_display_set_gui_maximise);
     VM_registerBuiltin(ctx, "display_set_gui_maximize", builtin_display_set_gui_maximise);
+    VM_registerBuiltin(ctx, "display_mouse_get_x", builtin_display_mouse_get_x);
+    VM_registerBuiltin(ctx, "display_mouse_get_y", builtin_display_mouse_get_y);
 
     // Devices
     VM_registerBuiltin(ctx, "device_mouse_check_button", builtinDeviceMouseCheckButton);
@@ -26013,7 +26084,7 @@ void VMBuiltins_registerAll(VMContext* ctx) {
     if (!isGMS2) {
         VM_registerBuiltin(ctx,"draw_set_blend_mode", builtin_gpu_set_blendmode);
         VM_registerBuiltin(ctx,"draw_set_blend_mode_ext", builtin_gpu_set_blendmode_ext);
-        VM_registerBuiltin(ctx,"d3d_set_fog", builtin_gpu_set_fog);
+        VM_registerBuiltin(ctx,"d3d_set_fog", builtin_d3d_set_fog);
         VM_registerBuiltin(ctx, "draw_enable_alphablend", builtin_gpu_set_blendenable);
         VM_registerBuiltin(ctx, "draw_set_alpha_test", builtin_gpu_set_alphatestenable);
         VM_registerBuiltin(ctx, "draw_set_alpha_test_ref_value", builtin_gpu_set_alphatestref);

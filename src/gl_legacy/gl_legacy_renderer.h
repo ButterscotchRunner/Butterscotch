@@ -29,6 +29,10 @@ typedef struct {
     // True if the GPU doesn't support NPOT textures (GL < 2.0), requiring
     // FBO color-attachment textures to have power-of-two dimensions.
     bool needsPOT;
+
+    bool fogEnable;
+    uint32_t fogColor; // BGR
+    float fogStart, fogEnd;
 } GLLegacyRenderer;
 
 bool GLLegacyRenderer_ensureTextureLoaded(GLRenderer* gl, uint32_t pageId);

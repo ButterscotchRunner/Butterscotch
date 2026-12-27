@@ -152,8 +152,7 @@ MIPS big-endian builds do not have ffmpeg compiled in and won't work with functi
 
 ## Community Ports
 
-* [Xbox 360 (Butterscotch-360)](https://github.com/ceilingtilefan/Butterscotch-360) by @ceilingtilefan
-* [3DS, Wii and Wii U (Cinnamon)](https://github.com/Project-Sunshine-Native/cinnamon) by @casrielasriel, @grayforz24682
+* [3DS, Wii and Wii U (Cinnamon)](https://project-sunshine-native.github.io/website/) by @casrielasriel, @grayforz24682
 
 ## Building Butterscotch
 
@@ -234,7 +233,7 @@ When running Butterscotch with `--debug`, the following hotkeys are enabled:
 
 * `Page Up`: Moves forward one room
 * `Page Down`: Moves backwards one room
-* `P`: Pauses the game
+* `F8`: Pauses the game
 * `O`: While paused, advances the game loop by one frame
 * `F12`: Dumps the current runner state to the console
 * `F11`: Dumps the current runner state to the console (JSON format), or dumps it to a file if `--dump-frame-json-file` is set.

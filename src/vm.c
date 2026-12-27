@@ -120,6 +120,14 @@ static RValue* stackPeek(VMContext* ctx) {
 
 #endif
 
+// Unwinds and frees the VMStack down to the newStackTop
+static void unwindVMStack(VMContext* ctx, int32_t newStackTop) {
+    repeat(ctx->stack.top - newStackTop, i) {
+        RValue_free(&ctx->stack.slots[i + newStackTop]);
+    }
+    ctx->stack.top = newStackTop;
+}
+
 // ===[ Reference Chain Resolution ]===
 
 // Walks reference chains from the bytecode buffer and builds hash maps
@@ -444,11 +452,9 @@ static uint32_t resolveLocalSlot(VMContext* ctx, int32_t varID) {
     // Grow this frame's localVars window to cover `slot` whether the entry is pre-existing or freshly allocated.
     // Pre-existing entries can still be past ctx->currentCallFrame->localVarsCount if a nested call to the same code extended the slot map while the outer frame was suspended (the outer frame's localVarCount is captured at call entry and doesn't follow later growth).
     if (slot >= ctx->currentCallFrame->localVarsCount) {
-        RValue* resizedLocalVars = (RValue *)safeCalloc(slot + 1, sizeof(RValue));
-        memcpy(resizedLocalVars, ctx->currentCallFrame->localVars, sizeof(RValue) * ctx->currentCallFrame->localVarsCount);
-        free(ctx->currentCallFrame->localVars);
-        ctx->currentCallFrame->localVars = resizedLocalVars;
-        ctx->currentCallFrame->localVarsCount = slot + 1;
+        assert(ctx->localsTop < VM_LOCALS_STACK_SIZE);
+        ctx->currentCallFrame->localVarsCount += 1;
+        ctx->localsTop += 1;
     }
     return slot;
 }
@@ -618,16 +624,7 @@ static inline bool VM_ensureScriptArg(VMContext* ctx, int32_t writeIndex) {
     if (writeIndex < 0) return false;
     if (writeIndex < ctx->currentCallFrame->scriptArgsCount) return true;
 
-    RValue* newScriptArgs = (RValue *)safeCalloc(writeIndex + 1, sizeof(RValue));
-
-    if (ctx->currentCallFrame->scriptArgsCount > 0) {
-        memcpy(newScriptArgs, ctx->currentCallFrame->scriptArgs, ctx->currentCallFrame->scriptArgsCount * sizeof(RValue));
-        free(ctx->currentCallFrame->scriptArgs);
-    }
-
-    ctx->currentCallFrame->scriptArgs = newScriptArgs;
-    ctx->currentCallFrame->scriptArgsCount = writeIndex + 1;
-    return true;
+    return false;
 }
 
 void VM_writeToScriptArgs(VMContext* ctx, int32_t writeIndex, RValue val) {
@@ -1960,19 +1957,21 @@ static void handleDup(VMContext* ctx, OpWord opword) {
 // ===[ Function Call Handler ]===
 
 static void handleCall(VMContext* ctx, OpWord opword, const uint8_t* extraData) {
-    int32_t argCount = OpWord_extra(opword);
+    int16_t argCount = OpWord_extra(opword);
     uint32_t funcIndex = resolveFuncOperand(extraData);
     require(ctx->dataWin->func.functionCount > funcIndex);
 
-    // Pop arguments from stack (args pushed right-to-left, so first arg is on top)
-    RValue* args = nullptr;
-	RValue stackArgs[VM_MAX_STACK_ARGS] = {0};
-	bool useStackArgs = argCount <= VM_MAX_STACK_ARGS;
-    if (argCount > 0) {
-        args = useStackArgs ? stackArgs : (RValue *)safeCalloc(argCount, sizeof(RValue));
-        repeat(argCount, i) {
-            args[i] = stackPop(ctx);
-        }
+    // Reverse argument order on the stack.
+    // Do this in-place, to save an allocation per function call.
+    // This is safe to do, these values would've just been popped otherwise.
+    int stackTopOnCall = ctx->stack.top - argCount;
+    RValue* args = &ctx->stack.slots[stackTopOnCall];
+    repeat (argCount >> 1, i) {
+        size_t reverseIndex = argCount - (i + 1);
+
+        RValue temp = args[i];
+        args[i] = args[reverseIndex];
+        args[reverseIndex] = temp;
     }
 
 #ifdef ENABLE_VM_TRACING
@@ -2003,19 +2002,12 @@ static void handleCall(VMContext* ctx, OpWord opword, const uint8_t* extraData) 
 
     // Use cached function resolution to avoid per-call string hash lookups
     FuncCallCache* cache = &ctx->funcCallCache[funcIndex];
+    RValue result;
 
     // Fast path: cached builtin function pointer
     if (cache->builtin != nullptr) {
         BuiltinFunc builtin = (BuiltinFunc) cache->builtin;
-        RValue result = builtin(ctx, args, argCount);
-        // Free arguments
-        if (args != nullptr) {
-            repeat(argCount, i) {
-                RValue_free(&args[i]);
-            }
-            if (!useStackArgs) free(args);
-        }
-
+        result = builtin(ctx, args, argCount);
 #ifdef ENABLE_VM_TRACING
         if (functionIsBeingTraced) {
             char* returnValueAsString = RValue_toStringFancy(result, ctx->runner->dataWin);
@@ -2024,22 +2016,20 @@ static void handleCall(VMContext* ctx, OpWord opword, const uint8_t* extraData) 
             free(functionArgumentList);
         }
 #endif
-
-        stackPushTyped(ctx, result, GML_TYPE_VARIABLE);
-        return;
     }
 
     // Fast path: cached script code index
-    if (cache->scriptCodeIndex >= 0) {
-        RValue result = VM_executeCode(
+    else if (cache->scriptCodeIndex >= 0) {
+        int32_t codeIndex = cache->scriptCodeIndex;
+
+        result = VM_executeCode(
             ctx,
-            cache->scriptCodeIndex,
+            codeIndex,
             ctx->currentCallFrame->self,
             ctx->currentCallFrame->other,
             ctx->currentCallFrame->eventObjectIndex,
             ctx->currentCallFrame->eventType,
             ctx->currentCallFrame->eventSubtype,
-            args,
             argCount
         );
 
@@ -2051,41 +2041,27 @@ static void handleCall(VMContext* ctx, OpWord opword, const uint8_t* extraData) 
             free(functionArgumentList);
         }
 #endif
-
-        // Free arguments (VM_executeCode copies what it needs)
-        if (args != nullptr) {
-            repeat(argCount, i) {
-                RValue_free(&args[i]);
-            }
-            if (!useStackArgs) free(args);
-        }
-
-        stackPushTyped(ctx, result, GML_TYPE_VARIABLE);
-        return;
-    }
-
+    } 
+    
     // Slow path: unknown function (not cached as builtin or script)
+    else {
+        result = RValue_makeUndefined();
+
 #ifdef ENABLE_VM_STUB_LOGS
-    const char* unknownFuncName = ctx->dataWin->func.functions[funcIndex].name;
+        const char* unknownFuncName = ctx->dataWin->func.functions[funcIndex].name;
 
-    // Log once per (callingCode, funcName) pair
-    const char* callerName = VM_getCurrentCallFrameCodeName(ctx);
-    char* dedupKey = VM_createDedupKey(callerName, unknownFuncName);
+        // Log once per (callingCode, funcName) pair
+        const char* callerName = VM_getCurrentCallFrameCodeName(ctx);
+        char* dedupKey = VM_createDedupKey(callerName, unknownFuncName);
 
-    if (ctx->alwaysLogUnknownFunctions || 0 > shgeti(ctx->loggedUnknownFuncs, dedupKey)) {
-        shput(ctx->loggedUnknownFuncs, dedupKey, true);
-        logWarn("VM: [%s] Unknown function \"%s\"!\n", callerName, unknownFuncName);
-    } else {
-        free(dedupKey);
-    }
-#endif
-
-    // Free arguments and push undefined
-    if (args != nullptr) {
-        repeat(argCount, i) {
-            RValue_free(&args[i]);
+        if (ctx->alwaysLogUnknownFunctions || 0 > shgeti(ctx->loggedUnknownFuncs, dedupKey)) {
+            shput(ctx->loggedUnknownFuncs, dedupKey, true);
+            logWarn("VM: [%s] Unknown function \"%s\"!\n", callerName, unknownFuncName);
+        } else {
+            free(dedupKey);
         }
-        if (!useStackArgs) free(args);
+
+#endif
     }
 
 #ifdef ENABLE_VM_TRACING
@@ -2094,7 +2070,9 @@ static void handleCall(VMContext* ctx, OpWord opword, const uint8_t* extraData) 
     }
 #endif
 
-    stackPush(ctx, RValue_makeUndefined());
+    // Free arguments and push result
+    unwindVMStack(ctx, stackTopOnCall);
+    stackPushTyped(ctx, result, GML_TYPE_VARIABLE);
 }
 
 #if IS_WAD17_OR_HIGHER_ENABLED
@@ -2102,19 +2080,22 @@ static void handleCall(VMContext* ctx, OpWord opword, const uint8_t* extraData) 
 // Stack layout (top -> bottom): function, instance, arg[N-1], ..., arg[0]
 // argCount is in the low 16 bits of the instruction.
 static void handleCallV(VMContext* ctx, OpWord opword) {
-    int32_t argCount = OpWord_extra(opword);
+    int16_t argCount = OpWord_extra(opword);
 
     RValue function = stackPop(ctx);
     RValue instance = stackPop(ctx);
 
-    RValue* args = nullptr;
-	RValue stackArgs[VM_MAX_STACK_ARGS] = {0};
-	bool useStackArgs = argCount <= VM_MAX_STACK_ARGS;
-    if (argCount > 0) {
-        args = useStackArgs ? stackArgs : (RValue *)safeCalloc(argCount, sizeof(RValue));
-        repeat(argCount, i) {
-            args[i] = stackPop(ctx);
-        }
+    // Reverse argument order on the stack.
+    // Do this in-place, to save an allocation per function call.
+    // This is safe to do, these values would've just been popped otherwise.
+    int stackTopOnCall = ctx->stack.top - argCount;
+    RValue* args = &ctx->stack.slots[stackTopOnCall];
+    repeat (argCount >> 1, i) {
+        size_t reverseIndex = argCount - (i + 1);
+
+        RValue temp = args[i];
+        args[i] = args[reverseIndex];
+        args[reverseIndex] = temp;
     }
 
     int32_t codeIndex = -1;
@@ -2162,7 +2143,6 @@ static void handleCallV(VMContext* ctx, OpWord opword) {
             ctx->currentCallFrame->eventObjectIndex,
             ctx->currentCallFrame->eventType,
             ctx->currentCallFrame->eventSubtype,
-            args,
             argCount
         );
     } else if (builtin != nullptr) {
@@ -2193,12 +2173,7 @@ static void handleCallV(VMContext* ctx, OpWord opword) {
 
     RValue_free(&function);
     RValue_free(&instance);
-    if (args != nullptr) {
-        repeat(argCount, i) {
-            RValue_free(&args[i]);
-        }
-        if (!useStackArgs) free(args);
-    }
+    unwindVMStack(ctx, stackTopOnCall);
 
     stackPushTyped(ctx, result, GML_TYPE_VARIABLE);
 }
@@ -2787,14 +2762,6 @@ static inline RValue scriptFallthroughReturnValue(VMContext* ctx) {
     return RValue_makeReal(0.0);
 }
 
-// Unwinds and frees the VMStack down to the newStackTop
-static void unwindVMStack(VMContext* ctx, int32_t newStackTop) {
-    repeat(ctx->stack.top - newStackTop, i) {
-        RValue_free(&ctx->stack.slots[i + newStackTop]);
-    }
-    ctx->stack.top = newStackTop;
-}
-
 static RValue executeBytecodeInstructions(VMContext* ctx, CodeEntry* code) {
     // codeLength and bytecodeBase are invariant for the lifetime of this executeBytecodeInstructions call, so let's hoist them to avoid the compiler emitting code to
     // reload the values at the end of every iteration.
@@ -2806,6 +2773,7 @@ static RValue executeBytecodeInstructions(VMContext* ctx, CodeEntry* code) {
     uint32_t ip = code->offset;
 
     RValue* restrict slots = ctx->stack.slots;
+    Runner* restrict runner = ctx->runner;
 
     // Some opcodes have their handler or parts of their handler inlined
     // Those are opcodes that during real gameplay (using "--profile-opcodes") shown that, with inlining and keeping only the frequently called handle parts, we could squeeze MORE performance from the interpreter!
@@ -2848,7 +2816,7 @@ static RValue executeBytecodeInstructions(VMContext* ctx, CodeEntry* code) {
 
             if (isException) {
                 // On a exception, GameMaker pops the struct and stores it in the variable of the "catch (_nameOfTheExceptionHere) {"
-                Instance* gmlStruct = Runner_createStruct(ctx->runner);
+                Instance* gmlStruct = Runner_createStruct(runner);
                 // TODO: longMessage/script/stacktrace
                 VM_structSet(ctx, gmlStruct, "message", RValue_makeOwnedString(safeStrdup(ctx->exception->message)), -1);
                 stackPush(ctx, RValue_makeStructAndIncRef(gmlStruct));
@@ -2913,7 +2881,7 @@ static RValue executeBytecodeInstructions(VMContext* ctx, CodeEntry* code) {
 #endif
 
 #ifdef ENABLE_VM_TRACING
-        if (shlen(ctx->opcodesToBeTraced) > 0 && ctx->runner->frameCount >= ctx->traceBytecodeAfterFrame) {
+        if (shlen(ctx->opcodesToBeTraced) > 0 && runner->frameCount >= ctx->traceBytecodeAfterFrame) {
             if (shgeti(ctx->opcodesToBeTraced, "*") != -1 || shgeti(ctx->opcodesToBeTraced, VM_getCurrentCallFrameCodeName(ctx)) != -1) {
                 char opcodeStr[32], operandStr[256] = "", commentStr[128] = "";
                 formatInstruction(ctx, ctx->bytecodeBase, instrAddr, opword, extraData, opcodeStr, sizeof(opcodeStr), operandStr, sizeof(operandStr), commentStr, sizeof(commentStr));
@@ -3252,7 +3220,7 @@ static RValue executeBytecodeInstructions(VMContext* ctx, CodeEntry* code) {
                     GMLReal a = aType == RVALUE_INT32 ? (GMLReal)slotA->int32 : slotA->real;
                     GMLReal b = bType == RVALUE_INT32 ? (GMLReal)slotB->int32 : slotB->real;
                     GMLReal diff = a - b;
-                    GMLReal epsilon = (ctx->runner != NULL) ? ctx->runner->mathEpsilon : GML_MATH_EPSILON;
+                    GMLReal epsilon = runner->mathEpsilon;
                     int cmp = (GMLReal_fabs(diff) <= epsilon) ? 0 : (diff < 0) ? -1 : 1;
                     bool result;
                     switch (OpWord_comparisonFunction(opword)) {
@@ -3607,6 +3575,9 @@ VMContext* VM_create(DataWin* dataWin) {
         ctx->codeLocalsSlotMaps = (IntIntHashMap *)safeCalloc(dataWin->code.count, sizeof(*ctx->codeLocalsSlotMaps));
     }
 
+    // Allocate space for locals
+    ctx->localsStack = (RValue*)safeCalloc(VM_LOCALS_STACK_SIZE, sizeof(RValue));
+
     // Register built-in functions
     VMBuiltins_registerAll(ctx);
 
@@ -3672,13 +3643,12 @@ static CodeLocals* resolveCodeLocals(VMContext* ctx, const char* codeName) {
     return shget(ctx->codeLocalsMap, (char*) codeName);
 }
 
-RValue VM_executeCode(VMContext* ctx, int32_t codeIndex, Instance* selfInstance, Instance* otherInstance, int32_t eventObjectIndex, int32_t eventType, int32_t eventSubtype, RValue* args, int32_t argCount) {
+RValue VM_executeCode(VMContext* ctx, int32_t codeIndex, Instance* selfInstance, Instance* otherInstance, int32_t eventObjectIndex, int32_t eventType, int32_t eventSubtype, int32_t argCount) {
     require(codeIndex >= 0 && ctx->dataWin->code.count > (uint32_t) codeIndex);
     CodeEntry* code = &ctx->dataWin->code.entries[codeIndex];
 
     // Create a CallFrame for this script
     CallFrame callFrame = {0};
-    callFrame.parent = ctx->currentCallFrame;
     callFrame.codeIndex = codeIndex;
     callFrame.initialSelf = selfInstance;
     callFrame.initialOther = otherInstance;
@@ -3687,6 +3657,8 @@ RValue VM_executeCode(VMContext* ctx, int32_t codeIndex, Instance* selfInstance,
     callFrame.eventObjectIndex = eventObjectIndex;
     callFrame.eventType = eventType;
     callFrame.eventSubtype = eventSubtype;
+
+    // Allocate locals from the locals stack
     uint32_t localsCount = code->localsCount;
     if (IS_WAD17_OR_HIGHER(ctx) || IS_WAD14_OR_BELOW(ctx)) {
         callFrame.currentCodeLocalsSlotMap = &ctx->codeLocalsSlotMaps[codeIndex];
@@ -3694,33 +3666,41 @@ RValue VM_executeCode(VMContext* ctx, int32_t codeIndex, Instance* selfInstance,
         // It is NOT the "right" localsCount because it may increase during runtime, but for now, this shall do
         localsCount = IntIntHashMap_count(callFrame.currentCodeLocalsSlotMap);
     }
-
-    RValue* localVars = (RValue *)safeCalloc(localsCount, sizeof(RValue));
+    assert(ctx->localsTop + localsCount <= VM_LOCALS_STACK_SIZE);
+    RValue* localVars = &ctx->localsStack[ctx->localsTop];
     callFrame.localVars = localVars;
     callFrame.localVarsCount = localsCount;
+    ctx->localsTop += localsCount;
+    for (uint32_t localIdx = 0; localIdx < localsCount; localIdx++) {
+        localVars[localIdx] = RValue_makeUndefined();
+    }
 
     // Store arguments in scriptArgs (mirrors GMS 1.4's global argument stack).
     // Callee takes an INDEPENDENT reference for strings (strdup) and arrays (incRef) so
     // the caller's original args remain valid and owner-tracked by the caller.
-    RValue* scriptArgs = nullptr;
-    if (argCount > 0 && args != nullptr) {
-        scriptArgs = (RValue *)safeCalloc(argCount, sizeof(RValue));
-        repeat(argCount, argIdx) {
-            RValue argCopy = RValue_makeIndependent(args[argIdx]);
-            scriptArgs[argIdx] = argCopy;
-        }
+    RValue* args = &ctx->stack.slots[ctx->stack.top - argCount];
+    repeat(argCount, argIdx) {
+        RValue argCopy = RValue_makeIndependent(args[argIdx]);
+        RValue_free(&args[argIdx]);
+        args[argIdx] = argCopy;
     }
-    callFrame.scriptArgs = scriptArgs;
-    callFrame.scriptArgsCount = argCount;
+    callFrame.scriptArgs = args;
 
+    // If function has more arguments than were passed, pass in a bunch of additional undefineds
+    for (; argCount < code->argumentsCount; argCount++) {
+        stackPush(ctx, RValue_makeUndefined());
+    }
+    callFrame.scriptArgsCount = argCount;
     // Store some informations so that we can restore the CallFrame state after the newly created CallFrame is popped
     // The instruction pointer before this CallFrame was created
     uint32_t instructionPointerWhenTheCallFrameWasCreated = ctx->ip;
     uint32_t stackTopWhenTheCallFrameWasCreated = ctx->stack.top;
+    int32_t savearefBalanceWhenTheCallFrameWasCreated = ctx->savearefBalance;
 
     ctx->savearefBalance = 0;
 
     // We don't need to worry about allocating it on the stack because this CallFrame's lifecycle is always active while this script is executing
+    CallFrame *oldCallFrame = ctx->currentCallFrame;
     ctx->currentCallFrame = &callFrame;
 
     // Execute the callee
@@ -3743,22 +3723,13 @@ RValue VM_executeCode(VMContext* ctx, int32_t codeIndex, Instance* selfInstance,
     repeat(callFrame.localVarsCount, i) {
         RValue_free(&callFrame.localVars[i]);
     }
+    ctx->localsTop -= callFrame.localVarsCount;
 
-    free(callFrame.localVars);
-
-    // Free callee script args
-    {
-        repeat(callFrame.scriptArgsCount, i) {
-            RValue_free(&callFrame.scriptArgs[i]);
-        }
-    }
-
-    free(callFrame.scriptArgs);
-
-    ctx->currentCallFrame = callFrame.parent;
+    ctx->currentCallFrame = oldCallFrame;
 
     // Restore caller frame
     ctx->ip = instructionPointerWhenTheCallFrameWasCreated;
+    ctx->savearefBalance = savearefBalanceWhenTheCallFrameWasCreated;
 
     // Reset all values in the stack (see issue #137)
     // Keep in mind that recent GameMaker versions do seem to emit Pop/Popz when exiting loops (example: when using a repeat + return) but older versions DO need it
@@ -4420,6 +4391,9 @@ void VM_free(VMContext* ctx) {
 
     // Free the global scope instance
     Instance_free(ctx->globalScopeInstance);
+
+    // Free local variable stack
+    free(ctx->localsStack);
 
 #ifndef PLATFORM_PS2
     free(ctx);
