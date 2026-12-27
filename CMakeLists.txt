@@ -239,7 +239,6 @@ if(ENABLE_DISCORD_RPC)
         list(APPEND DISCORD_RPC_SOURCES
             ${DISCORD_RPC_SOURCE_DIR}/src/connection_win.cpp
             ${DISCORD_RPC_SOURCE_DIR}/src/discord_register_win.cpp
-            ${DISCORD_RPC_SOURCE_DIR}/src/dllmain.cpp
         )
     else()
         list(APPEND DISCORD_RPC_SOURCES ${DISCORD_RPC_SOURCE_DIR}/src/connection_unix.cpp)
@@ -250,16 +249,13 @@ if(ENABLE_DISCORD_RPC)
         endif()
     endif()
 
-    add_library(discord-rpc SHARED ${DISCORD_RPC_SOURCES})
+    add_library(discord-rpc STATIC ${DISCORD_RPC_SOURCES})
     set_target_properties(discord-rpc PROPERTIES
         CXX_STANDARD 14
         CXX_STANDARD_REQUIRED ON
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN ON
-        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/discord-rpc"
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/discord-rpc"
     )
-    target_compile_definitions(discord-rpc PRIVATE DISCORD_DYNAMIC_LIB DISCORD_BUILDING_SDK)
     target_include_directories(discord-rpc PRIVATE
         ${DISCORD_RPC_SOURCE_DIR}/include
     )
@@ -268,12 +264,8 @@ if(ENABLE_DISCORD_RPC)
         target_compile_options(discord-rpc PRIVATE -Wno-unknown-pragmas)
     endif()
     if(WIN32)
-        set_target_properties(discord-rpc PROPERTIES PREFIX "")
         target_compile_definitions(discord-rpc PRIVATE DISCORD_WINDOWS)
         target_link_libraries(discord-rpc PRIVATE psapi advapi32)
-        if(MINGW)
-            target_link_options(discord-rpc PRIVATE -static)
-        endif()
     else()
         find_package(Threads REQUIRED)
         target_link_libraries(discord-rpc PRIVATE Threads::Threads)
@@ -289,15 +281,8 @@ if(ENABLE_DISCORD_RPC)
 
     target_compile_definitions(butterscotch PRIVATE ENABLE_DISCORD_RPC)
     target_include_directories(butterscotch PRIVATE ${DISCORD_RPC_SOURCE_DIR}/include)
-    target_link_libraries(butterscotch PRIVATE ${CMAKE_DL_LIBS})
-    if(UNIX AND NOT APPLE)
-        set_property(TARGET butterscotch APPEND PROPERTY BUILD_RPATH "$ORIGIN")
-    endif()
-    add_dependencies(butterscotch discord-rpc)
-    add_custom_command(TARGET discord-rpc POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:butterscotch>
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:discord-rpc> $<TARGET_FILE_DIR:butterscotch>
+    target_link_libraries(butterscotch PRIVATE discord-rpc)
+    add_custom_command(TARGET butterscotch POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             ${DISCORD_RPC_SOURCE_DIR}/LICENSE $<TARGET_FILE_DIR:butterscotch>/discord-rpc-LICENSE
         COMMAND ${CMAKE_COMMAND} -E copy_if_different

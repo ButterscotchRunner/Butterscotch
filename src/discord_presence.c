@@ -7,23 +7,7 @@
 #include "utils.h"
 #include <time.h>
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <dlfcn.h>
-#endif
-
 typedef struct {
-#ifdef _WIN32
-    HMODULE library;
-#else
-    void* library;
-#endif
-    void (*initialize)(const char*, DiscordEventHandlers*, int, const char*);
-    void (*shutdown)(void);
-    void (*runCallbacks)(void);
-    void (*updatePresence)(const DiscordRichPresence*);
-    void (*clearPresence)(void);
     bool initialized;
     uint64_t nextUpdate;
     char gameName[128];
@@ -32,59 +16,20 @@ typedef struct {
 
 static DiscordPresenceState discord;
 
-static void* findSymbol(const char* name) {
-#ifdef _WIN32
-    return (void*)GetProcAddress(discord.library, name);
-#else
-    return dlsym(discord.library, name);
-#endif
-}
-
 static void onReady(MAYBE_UNUSED const DiscordUser* user) {
-    discord.updatePresence(&discord.presence);
+    Discord_UpdatePresence(&discord.presence);
 }
 
 void DiscordPresence_stop(void) {
     if (discord.initialized) {
-        discord.clearPresence();
-        discord.shutdown();
-    }
-    if (discord.library != nullptr) {
-#ifdef _WIN32
-        FreeLibrary(discord.library);
-#else
-        dlclose(discord.library);
-#endif
+        Discord_ClearPresence();
+        Discord_Shutdown();
     }
     ZERO_STRUCT(discord);
 }
 
 void DiscordPresence_start(const char* gameName) {
     DiscordPresence_stop();
-#ifdef _WIN32
-    discord.library = LoadLibraryA("discord-rpc.dll");
-#elif defined(__APPLE__)
-    discord.library = dlopen("@executable_path/libdiscord-rpc.dylib", RTLD_NOW | RTLD_LOCAL);
-#else
-    discord.library = dlopen("libdiscord-rpc.so", RTLD_NOW | RTLD_LOCAL);
-#endif
-    if (discord.library == nullptr) {
-        logWarn("Discord RPC library unavailable; continuing without Rich Presence\n");
-        return;
-    }
-
-    discord.initialize = (void (*)(const char*, DiscordEventHandlers*, int, const char*))findSymbol("Discord_Initialize");
-    discord.shutdown = (void (*)(void))findSymbol("Discord_Shutdown");
-    discord.runCallbacks = (void (*)(void))findSymbol("Discord_RunCallbacks");
-    discord.updatePresence = (void (*)(const DiscordRichPresence*))findSymbol("Discord_UpdatePresence");
-    discord.clearPresence = (void (*)(void))findSymbol("Discord_ClearPresence");
-    if (discord.initialize == nullptr || discord.shutdown == nullptr || discord.runCallbacks == nullptr ||
-        discord.updatePresence == nullptr || discord.clearPresence == nullptr) {
-        logWarn("Discord RPC library is incompatible; continuing without Rich Presence\n");
-        DiscordPresence_stop();
-        return;
-    }
-
     if (gameName == nullptr || gameName[0] == '\0') gameName = "GameMaker game";
     size_t length = strlen(gameName);
     if (length >= sizeof(discord.gameName)) {
@@ -100,7 +45,7 @@ void DiscordPresence_start(const char* gameName) {
 
     DiscordEventHandlers handlers = {0};
     handlers.ready = onReady;
-    discord.initialize("1566648448462360587", &handlers, 0, nullptr);
+    Discord_Initialize("1566648448462360587", &handlers, 0, nullptr);
     discord.initialized = true;
 }
 
@@ -109,7 +54,7 @@ void DiscordPresence_update(void) {
     uint64_t now = nowNanos();
     if (now < discord.nextUpdate) return;
     discord.nextUpdate = now + 250000000;
-    discord.runCallbacks();
+    Discord_RunCallbacks();
 }
 
 #endif
