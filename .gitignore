@@ -7,6 +7,8 @@ compat/config.mk
 /.vs
 *.log
 
+vendor/ffmpeg*
+
 # Android build artifacts
 src/android/frontend/.gradle/
 src/android/frontend/app/.cxx/
